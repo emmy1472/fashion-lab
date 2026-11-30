@@ -10,6 +10,11 @@ import {
   GripVertical,
   Trash2,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Select } from "@/components/ui/field";
+import { PanelSection } from "@/components/ui/panel-section";
+import { Slider } from "@/components/ui/slider";
+import { CustomColorSwatch, Swatch } from "@/components/ui/swatch";
 
 interface Zone {
   id: string;
@@ -69,13 +74,13 @@ interface Props {
 }
 
 const primarySwatches = [
-  "#062D24", // Deep Forest Green
-  "#C89D7C", // Warm Camel / Tan
-  "#F8FAFC", // Crisp White
-  "#1E3A8A", // Royal Navy
-  "#10B981", // Mint Emerald
-  "#111827", // Carbon Black
-  "#991B1B", // Crimson
+  { color: "#062D24", name: "Deep forest green" },
+  { color: "#C89D7C", name: "Camel" },
+  { color: "#F8FAFC", name: "White" },
+  { color: "#1E3A8A", name: "Royal navy" },
+  { color: "#10B981", name: "Mint" },
+  { color: "#111827", name: "Carbon black" },
+  { color: "#991B1B", name: "Crimson" },
 ];
 
 const DENIM_WASH_PRESETS = [
@@ -154,355 +159,232 @@ export function PropertiesInspector({
     });
   };
 
+  const isDenim = zones.some((z) => (z as Zone & { wash?: boolean }).wash || z.id === "yoke");
+
   return (
-    <div className="w-[225px] bg-white border-r border-line/80 flex flex-col h-full select-none shrink-0">
-      {/* Aligned Column Header */}
-      <div className="h-11 px-4 border-b border-line flex items-center justify-between shrink-0">
-        <h3 className="text-xs font-bold text-ink tracking-tight">Properties</h3>
+    <aside aria-label="Properties" className="w-[240px] bg-card border-r border-line flex flex-col h-full select-none shrink-0">
+      <div className="h-11 px-4 border-b border-line flex items-center shrink-0">
+        <h2 className="text-sm font-semibold text-ink">Properties</h2>
       </div>
 
-      {/* Structured Inspector Content */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col justify-between space-y-4">
-        <div className="space-y-4">
-          {/* 1. Colorway Section matching mockup */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-ink">Colorway</span>
-              <button
-                type="button"
-                onClick={() => setShowAllSwatches(!showAllSwatches)}
-                className="text-muted hover:text-ink-2"
-                title="Show more swatches"
-              >
-                <ChevronDown className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Synced Zone Selector (updates when clicking garment parts on the 2D canvas) */}
-            <select
-              value={activeZoneId}
-              onChange={(e) => handleSelectZone(e.target.value)}
-              className="w-full bg-surface border border-line/80 rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-2 focus:outline-none focus:border-brand"
+      <div className="flex-1 overflow-y-auto p-4">
+        <PanelSection
+          title="Colour"
+          actions={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setShowAllSwatches(!showAllSwatches)}
+              aria-label={showAllSwatches ? "Fewer colours" : "More colours"}
+              aria-expanded={showAllSwatches}
             >
-              {zones.map((z) => (
-                <option key={z.id} value={z.id}>
-                  Part: {z.label}
-                </option>
-              ))}
-            </select>
+              <ChevronDown className={showAllSwatches ? "rotate-180 transition-transform" : "transition-transform"} aria-hidden />
+            </Button>
+          }
+        >
+          {/* Synced with clicks on garment parts in the 2D canvas */}
+          <Field label="Garment part" size="sm">
+            {(id) => (
+              <Select id={id} size="sm" value={activeZoneId} onChange={(e) => handleSelectZone(e.target.value)}>
+                {zones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
 
-            {/* 4 Featured Swatches Row matching mockup */}
-            <div className="flex items-center gap-2 pt-0.5">
-              {primarySwatches.slice(0, 4).map((color, idx) => {
-                const isActive = zoneColors[activeZoneId] === color;
-                return (
-                  <button
-                    key={color}
-                    type="button"
-                    onClick={() => onColorChange(activeZoneId, color)}
-                    style={{ backgroundColor: color }}
-                    className={`w-7 h-7 transition-transform hover:scale-105 shrink-0 ${
-                      idx === 0 ? "rounded-lg" : "rounded-full"
-                    } ${
-                      isActive
-                        ? "ring-2 ring-brand ring-offset-1 border border-white"
-                        : "border border-line"
-                    }`}
-                    title={`Apply ${color}`}
-                  />
-                );
-              })}
+          <div className="flex flex-wrap items-center gap-2">
+            {(showAllSwatches ? primarySwatches : primarySwatches.slice(0, 4)).map((s) => (
+              <Swatch
+                key={s.color}
+                color={s.color}
+                name={s.name}
+                selected={zoneColors[activeZoneId]?.toLowerCase() === s.color.toLowerCase()}
+                onSelect={() => onColorChange(activeZoneId, s.color)}
+              />
+            ))}
+            <CustomColorSwatch
+              value={zoneColors[activeZoneId] || "#062D24"}
+              onChange={(hex) => onColorChange(activeZoneId, hex)}
+            />
+          </div>
 
-              {/* Custom Color Input Trigger */}
-              <label
-                title="Custom Color"
-                className="w-7 h-7 rounded-full border border-dashed border-line-strong flex items-center justify-center cursor-pointer hover:border-brand text-[10px] text-muted shrink-0"
-              >
-                +
-                <input
-                  type="color"
-                  value={zoneColors[activeZoneId] || "#062D24"}
-                  onChange={(e) => onColorChange(activeZoneId, e.target.value)}
-                  className="sr-only"
-                />
-              </label>
-            </div>
-
-            {showAllSwatches && (
-              <div className="flex items-center gap-1.5 pt-1 flex-wrap">
-                {primarySwatches.slice(4).map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    onClick={() => onColorChange(activeZoneId, color)}
-                    style={{ backgroundColor: color }}
-                    className="w-5 h-5 rounded-full border border-line hover:scale-110 transition-transform"
-                  />
+          {isDenim && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-ink-2">Denim wash</p>
+              <div className="flex flex-wrap gap-1.5">
+                {DENIM_WASH_PRESETS.map((preset) => (
+                  <Button
+                    key={preset.label}
+                    variant="secondary"
+                    size="xs"
+                    pressed={zoneColors.body === preset.color}
+                    onClick={() => {
+                      for (const zone of ["body", "pocket", "cuff", "waistband", "placket", "yoke"]) {
+                        onColorChange(zone, preset.color);
+                      }
+                    }}
+                  >
+                    <span
+                      className="size-2.5 rounded-full border border-ink/20"
+                      style={{ backgroundColor: preset.color }}
+                      aria-hidden
+                    />
+                    {preset.label}
+                  </Button>
                 ))}
               </div>
-            )}
-
-            {/* Modern Denim Wash Presets if garment is Jeans */}
-            {zones.some((z) => (z as any).wash || z.id === "yoke") && (
-              <div className="pt-2 space-y-1.5 border-t border-line">
-                <span className="text-[10px] font-bold text-muted uppercase tracking-wider block">
-                  Denim Wash Presets
-                </span>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {DENIM_WASH_PRESETS.map((preset) => {
-                    const isSelected = zoneColors.body === preset.color;
-                    return (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => {
-                          onColorChange("body", preset.color);
-                          onColorChange("pocket", preset.color);
-                          onColorChange("cuff", preset.color);
-                          onColorChange("waistband", preset.color);
-                          onColorChange("placket", preset.color);
-                          onColorChange("yoke", preset.color);
-                        }}
-                        className={`text-[9.5px] font-semibold px-2 py-0.5 rounded-md border transition-all flex items-center gap-1 ${
-                          isSelected
-                            ? "bg-slate-900 text-white border-slate-900 shadow-sm"
-                            : "bg-surface text-ink-2 border-line hover:border-gray-400"
-                        }`}
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full inline-block border border-black/20"
-                          style={{ backgroundColor: preset.color }}
-                        />
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* CorelDRAW Piece Resize (Width & Height %) */}
-            {onTransformPiece && (
-              <div className="pt-2.5 mt-2 border-t border-line space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-ink-2">
-                    Piece Size (CorelDRAW)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onTransformPiece(activeZoneId, {
-                        reset: true,
-                        commitHistory: true,
-                      })
-                    }
-                    className="text-[9.5px] font-bold text-brand hover:underline"
-                  >
-                    Reset 100%
-                  </button>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-[10px] text-muted mb-0.5">
-                    <span>Width (W)</span>
-                    <span className="font-bold text-ink-2">{pieceWidthPct}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="50"
-                    max="180"
-                    value={pieceWidthPct}
-                    onChange={(e) =>
-                      onTransformPiece(activeZoneId, {
-                        scaleXAbs: Number(e.target.value) / 100,
-                      })
-                    }
-                    onMouseUp={() =>
-                      onTransformPiece(activeZoneId, { commitHistory: true })
-                    }
-                    className="w-full accent-brand h-1 bg-line rounded-lg cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-[10px] text-muted mb-0.5">
-                    <span>Height (H)</span>
-                    <span className="font-bold text-ink-2">{pieceHeightPct}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="50"
-                    max="180"
-                    value={pieceHeightPct}
-                    onChange={(e) =>
-                      onTransformPiece(activeZoneId, {
-                        scaleYAbs: Number(e.target.value) / 100,
-                      })
-                    }
-                    onMouseUp={() =>
-                      onTransformPiece(activeZoneId, { commitHistory: true })
-                    }
-                    className="w-full accent-brand h-1 bg-line rounded-lg cursor-pointer"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* 2. Pattern Settings matching mockup */}
-          <div className="pt-3 border-t border-line space-y-2">
-            <span className="text-[11px] font-bold text-ink block">
-              Pattern Settings
-            </span>
-            <div>
-              <div className="flex items-center justify-between text-[11px] text-muted mb-1.5">
-                <span>Pattern Scale</span>
-                <span className="font-semibold text-ink-2">{patternScale}%</span>
-              </div>
-              <input
-                type="range"
-                min="20"
-                max="200"
-                value={patternScale}
-                onChange={(e) => onPatternScaleChange(Number(e.target.value))}
-                className="w-full accent-brand h-1 bg-line rounded-lg cursor-pointer"
-              />
             </div>
-          </div>
+          )}
+        </PanelSection>
 
-          {/* 3. Artwork Layers matching mockup */}
-          <div className="pt-3 border-t border-line space-y-2">
-            <span className="text-[11px] font-bold text-ink block">
-              Artwork Layers
-            </span>
-            <div className="space-y-1">
+        {onTransformPiece && (
+          <PanelSection
+            title="Piece size"
+            actions={
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => onTransformPiece(activeZoneId, { reset: true, commitHistory: true })}
+              >
+                Reset
+              </Button>
+            }
+          >
+            <Slider
+              label="Width"
+              unit="%"
+              min={50}
+              max={180}
+              value={pieceWidthPct}
+              onChange={(v) => onTransformPiece(activeZoneId, { scaleXAbs: v / 100 })}
+              onCommit={() => onTransformPiece(activeZoneId, { commitHistory: true })}
+            />
+            <Slider
+              label="Height"
+              unit="%"
+              min={50}
+              max={180}
+              value={pieceHeightPct}
+              onChange={(v) => onTransformPiece(activeZoneId, { scaleYAbs: v / 100 })}
+              onCommit={() => onTransformPiece(activeZoneId, { commitHistory: true })}
+            />
+          </PanelSection>
+        )}
+
+        <PanelSection title="Fill pattern">
+          <Slider label="Scale" unit="%" min={20} max={200} value={patternScale} onChange={onPatternScaleChange} />
+        </PanelSection>
+
+        <PanelSection title="Artwork layers">
+          {layers.length === 0 ? (
+            <p className="text-xs text-muted">No artwork yet. Add a graphic or text from the left panel.</p>
+          ) : (
+            <ul className="space-y-0.5">
               {layers.map((layer) => {
                 const isSelected = layer.id === selectedLayerId;
+                const name = layer.name || layer.text || "Artwork";
                 return (
-                  <div
+                  <li
                     key={layer.id}
-                    onClick={() => onSelectLayer && onSelectLayer(layer.id)}
-                    className={`flex items-center justify-between py-1.5 px-2 rounded-lg transition text-[11px] cursor-pointer ${
-                      isSelected
-                        ? "bg-brand-soft text-brand font-bold ring-1 ring-success/30"
-                        : "hover:bg-surface text-ink-2"
+                    className={`group flex items-center justify-between gap-1 pl-2 pr-1 rounded-md text-xs ${
+                      isSelected ? "bg-brand-soft text-brand font-medium" : "text-ink-2 hover:bg-surface"
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <GripVertical className="w-3 h-3 text-line-strong shrink-0" />
-                      <span className="truncate">
-                        {layer.name || layer.text || "Artwork"}
-                      </span>
-                    </div>
-                    <div
-                      className="flex items-center gap-1.5 shrink-0"
-                      onClick={(e) => e.stopPropagation()}
+                    <button
+                      type="button"
+                      onClick={() => onSelectLayer?.(layer.id)}
+                      aria-pressed={isSelected}
+                      className="flex-1 min-w-0 flex items-center gap-1.5 py-1.5 text-left cursor-pointer"
                     >
-                      <button
-                        type="button"
+                      <GripVertical className="size-3 text-line-strong shrink-0" aria-hidden />
+                      <span className={`truncate ${layer.visible ? "" : "text-muted line-through"}`}>{name}</span>
+                    </button>
+                    <span className="flex items-center shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
                         onClick={() => onToggleLayerVisibility(layer.id)}
-                        className="text-muted hover:text-ink-2 transition"
-                        title={layer.visible ? "Hide layer" : "Show layer"}
+                        aria-label={layer.visible ? `Hide ${name}` : `Show ${name}`}
                       >
-                        {layer.visible ? (
-                          <Eye className="w-3.5 h-3.5" />
-                        ) : (
-                          <EyeOff className="w-3.5 h-3.5 text-line-strong" />
-                        )}
-                      </button>
+                        {layer.visible ? <Eye aria-hidden /> : <EyeOff aria-hidden />}
+                      </Button>
                       {onToggleLayerLock && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
                           onClick={() => onToggleLayerLock(layer.id)}
-                          className="text-muted hover:text-warning transition"
-                          title={layer.locked ? "Unlock layer" : "Lock layer"}
+                          aria-label={layer.locked ? `Unlock ${name}` : `Lock ${name}`}
+                          className={layer.locked ? "text-warning" : undefined}
                         >
-                          {layer.locked ? (
-                            <Lock className="w-3 h-3 text-warning" />
-                          ) : (
-                            <Unlock className="w-3 h-3 text-line-strong" />
-                          )}
-                        </button>
+                          {layer.locked ? <Lock aria-hidden /> : <Unlock aria-hidden />}
+                        </Button>
                       )}
                       {!layer.locked && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
                           onClick={() => onRemoveLayer(layer.id)}
-                          className="text-line-strong hover:text-red-500 transition"
-                          title="Remove layer"
+                          aria-label={`Remove ${name}`}
+                          className="hover:text-danger"
                         >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                          <Trash2 aria-hidden />
+                        </Button>
                       )}
-                    </div>
-                  </div>
+                    </span>
+                  </li>
                 );
               })}
-            </div>
-          </div>
+            </ul>
+          )}
+        </PanelSection>
 
-          {/* 4. Text & Typography matching mockup */}
-          <div className="pt-3 border-t border-line space-y-2.5">
-            <span className="text-[11px] font-bold text-ink block">
-              Text & Typography
-            </span>
-
-            <div>
-              <label className="text-[10px] text-muted font-medium block mb-1">
-                Text
-              </label>
-              <input
-                type="text"
+        <PanelSection title="Text">
+          <Field label="Text" size="sm">
+            {(id) => (
+              <Input
+                id={id}
+                size="sm"
                 value={currentText}
                 onChange={(e) => setCurrentText(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleApplyTypography();
                 }}
                 placeholder="FASHION-LAB"
-                className="w-full bg-surface border border-line/80 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-ink focus:outline-none focus:border-brand"
               />
-            </div>
-
-            <div className="grid grid-cols-5 gap-1.5">
-              <div className="col-span-3">
-                <select
-                  value={currentFont}
-                  onChange={(e) => setCurrentFont(e.target.value)}
-                  className="w-full bg-surface border border-line/80 rounded-lg px-2 py-1.5 text-[11px] text-ink-2 focus:outline-none focus:border-brand"
-                >
+            )}
+          </Field>
+          <div className="grid grid-cols-5 gap-2">
+            <Field label="Font" size="sm" className="col-span-3">
+              {(id) => (
+                <Select id={id} size="sm" value={currentFont} onChange={(e) => setCurrentFont(e.target.value)}>
                   {athleticFonts.map((f) => (
                     <option key={f} value={f}>
                       {f}
                     </option>
                   ))}
-                </select>
-              </div>
-              <div className="col-span-2">
-                <select
-                  value={currentSize}
-                  onChange={(e) => setCurrentSize(Number(e.target.value))}
-                  className="w-full bg-surface border border-line/80 rounded-lg px-1.5 py-1.5 text-[11px] text-ink-2 focus:outline-none focus:border-brand"
-                >
+                </Select>
+              )}
+            </Field>
+            <Field label="Size" size="sm" className="col-span-2">
+              {(id) => (
+                <Select id={id} size="sm" value={currentSize} onChange={(e) => setCurrentSize(Number(e.target.value))}>
                   {fontSizes.map((s) => (
                     <option key={s} value={s}>
                       {s}
                     </option>
                   ))}
-                </select>
-              </div>
-            </div>
+                </Select>
+              )}
+            </Field>
           </div>
-        </div>
-
-        {/* Bottom Update Action Button matching mockup */}
-        <button
-          type="button"
-          onClick={handleApplyTypography}
-          className="w-full bg-brand hover:bg-brand-hover text-white text-xs font-bold py-2.5 rounded-xl transition shadow-xs"
-        >
-          Update
-        </button>
+          <Button size="sm" className="w-full" onClick={handleApplyTypography}>
+            Apply text
+          </Button>
+        </PanelSection>
       </div>
-    </div>
+    </aside>
   );
 }

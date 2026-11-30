@@ -15,8 +15,16 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { emptyGarment, swapInPhysicsDrape, type DrapeStatus } from '@/lib/production/cloth/physicsDrape';
+import { DrapeStatusBadge } from './DrapeStatusBadge';
+import { ArrangePanel, type AiArrangeState } from './ArrangePanel';
+import { createArrangementPreview, pieceColor, type ArrangementPreview } from '@/lib/production/cloth/arrangementPreview';
+import { automaticPlacements, type PiecePlacement, type PlacementMap } from '@/lib/production/cloth/placement';
+import { armSideResolver } from '@/lib/production/cloth/fromPattern';
+import { START_ABDUCTION } from '@/lib/production/cloth/drapeJob';
+import { requestAiArrangement } from '@/lib/production/ai/requestArrangement';
+import { smartArrange } from '@/lib/production/cloth/smartArrange';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   Sparkles,
   Activity,
@@ -38,14 +46,25 @@ import {
   Share2,
   ChevronRight,
   Maximize2,
+  Move3d,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useGarmentProject, garmentStore } from '@/lib/production/store';
-import { generatePatternMesh } from '@/lib/production/meshing';
-import { createClothSimulation, AvatarCollider } from '@/lib/production/clothSolver';
-import { createHumanMannequin } from '@/components/studio/garment3DBuilder';
-import { createCalibratedFabricMaterial } from '@/lib/production/fabricTextureEngine';
+import {
+  createBodyModel,
+  createFittedTee,
+  createMannequin,
+  createStylingTrousers,
+  disposeObject,
+  teeSpecFromPattern,
+  type FitReport,
+  type FittedGarment,
+  type MannequinFinish,
+} from '@/lib/production/avatar3d';
+import { useThreeStage, type ThreeStage } from './useThreeStage';
 import { FABRIC_LIBRARY } from '@/lib/production/fabrics';
+import { Button } from '@/components/ui/button';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 
 // Available Wardrobe Presets
 const WARDROBE_PRESETS = [
@@ -111,7 +130,7 @@ export function VirtualFittingRoom() {
   // UI Interactive States
   const [isDressed, setIsDressed] = useState(true);
   const [viewMode, setViewMode] = useState<'fabric' | 'strain' | 'wireframe'>('fabric');
-  const [activePose, setActivePose] = useState<PoseType>('a-pose');
+  const [activePose, setActivePose] = useState<PoseType>('relaxed');
   const [selectedSize, setSelectedSize] = useState<string>('M');
   const [autoRotate, setAutoRotate] = useState(false);
   const [lightingPreset, setLightingPreset] = useState<'studio' | 'runway' | 'golden'>('studio');
@@ -120,330 +139,256 @@ export function VirtualFittingRoom() {
   ]);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Simulation metrics
-  const [avgTension, setAvgTension] = useState(1.2);
-  const [maxTension, setMaxTension] = useState(3.4);
+  // Mannequin presentation
+  const [mannequinFinish, setMannequinFinish] = useState<MannequinFinish>('gloss-white');
+  const [fit, setFit] = useState<FitReport | null>(null);
+  const [drape, setDrape] = useState<DrapeStatus>({ state: 'off' });
 
-  // Three.js References
-  const sceneRef = useRef<THREE.Scene | null>(null);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
-  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const controlsRef = useRef<OrbitControls | null>(null);
-  const mannequinRef = useRef<THREE.Object3D | null>(null);
-  const garmentMeshRef = useRef<THREE.Mesh | null>(null);
-  const simRef = useRef<any>(null);
-  const keyLightRef = useRef<THREE.DirectionalLight | null>(null);
+  const stageRef = useThreeStage(containerRef);
+  const garmentRef = useRef<FittedGarment | null>(null);
+  const framedStageRef = useRef<ThreeStage | null>(null);
+  const viewModeRef = useRef(viewMode);
 
-  // Initialize Three.js Viewport
+  // Arrange mode: place the flat pattern pieces around the mannequin before the drape
+  const [arranging, setArranging] = useState(false);
+  const [draft, setDraft] = useState<PlacementMap | null>(null);
+  const [selectedPiece, setSelectedPiece] = useState<string | null>(null);
+  const [ai, setAi] = useState<AiArrangeState>({ state: 'idle' });
+  const [aiPose, setAiPose] = useState<PoseType | null>(null);
+  const previewRef = useRef<ArrangementPreview | null>(null);
+  const draftRef = useRef<PlacementMap | null>(null);
+  // keep the ref in step for event handlers (declared before the scene effect, so it runs first)
   useEffect(() => {
-    if (!containerRef.current) return;
-
-    const width = containerRef.current.clientWidth || 800;
-    const height = containerRef.current.clientHeight || 700;
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#F7F5F0'); // Atelier Warm Ivory
-    sceneRef.current = scene;
-
-    const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 50);
-    camera.position.set(0, 0.95, 2.05);
-    cameraRef.current = camera;
-
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
-    });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.LinearToneMapping;
-    rendererRef.current = renderer;
-
-    while (containerRef.current.firstChild) {
-      containerRef.current.removeChild(containerRef.current.firstChild);
-    }
-    containerRef.current.appendChild(renderer.domElement);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.target.set(0, 0.85, 0);
-    controls.minDistance = 1.0;
-    controls.maxDistance = 4.0;
-    controlsRef.current = controls;
-
-    // Atmospheric Studio Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
-    scene.add(ambientLight);
-
-    const keyLight = new THREE.DirectionalLight(0xfffbf5, 0.65);
-    keyLight.position.set(2.4, 4.0, 2.8);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 2048;
-    keyLight.shadow.mapSize.height = 2048;
-    keyLight.shadow.bias = -0.00015;
-    scene.add(keyLight);
-    keyLightRef.current = keyLight;
-
-    const fillLight = new THREE.DirectionalLight(0xe9e5dc, 0.35);
-    fillLight.position.set(-2.8, 1.8, 2.2);
-    scene.add(fillLight);
-
-    const rimLight = new THREE.DirectionalLight(0xffffff, 0.35);
-    rimLight.position.set(0, 3.2, -3.2);
-    scene.add(rimLight);
-
-    // Floor Shadow Catcher & Luxury Circular Pedestal
-    const floorGeo = new THREE.PlaneGeometry(8, 8);
-    const floorMat = new THREE.ShadowMaterial({ opacity: 0.14 });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.55;
-    floor.receiveShadow = true;
-    scene.add(floor);
-
-    // Brass Atelier Pedestal Rings
-    const pedestalGeo = new THREE.RingGeometry(0.38, 0.395, 64);
-    const pedestalMat = new THREE.MeshBasicMaterial({ color: 0xB99B70, opacity: 0.45, transparent: true, side: THREE.DoubleSide });
-    const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
-    pedestal.rotation.x = -Math.PI / 2;
-    pedestal.position.y = -0.548;
-    scene.add(pedestal);
-
-    // Procedural Human Mannequin (Atelier Linen Tailor's Form)
-    const mannequin = createHumanMannequin("male", "Tops", "linen");
-    mannequin.name = 'fitting_mannequin';
-    scene.add(mannequin);
-    mannequinRef.current = mannequin;
-
-    // ResizeObserver for dynamic layout handling
-    const resizeObserver = new ResizeObserver(() => {
-      if (!containerRef.current || !renderer || !camera) return;
-      const w = containerRef.current.clientWidth || 800;
-      const h = containerRef.current.clientHeight || 700;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    });
-    resizeObserver.observe(containerRef.current);
-
-    return () => {
-      resizeObserver.disconnect();
-      renderer.dispose();
-    };
-  }, []);
-
-  // Update lighting preset
-  useEffect(() => {
-    if (!keyLightRef.current || !sceneRef.current) return;
-    if (lightingPreset === 'studio') {
-      keyLightRef.current.color.set('#FFFBF5');
-      keyLightRef.current.intensity = 0.65;
-      sceneRef.current.background = new THREE.Color('#F7F5F0');
-    } else if (lightingPreset === 'runway') {
-      keyLightRef.current.color.set('#FFFFFF');
-      keyLightRef.current.intensity = 0.85;
-      sceneRef.current.background = new THREE.Color('#EFECE6');
-    } else if (lightingPreset === 'golden') {
-      keyLightRef.current.color.set('#FFE2B3');
-      keyLightRef.current.intensity = 0.75;
-      sceneRef.current.background = new THREE.Color('#F3EDE2');
-    }
-  }, [lightingPreset]);
-
-  // Update turntable auto-rotate
-  useEffect(() => {
-    if (controlsRef.current) {
-      controlsRef.current.autoRotate = autoRotate;
-      controlsRef.current.autoRotateSpeed = 1.8;
-    }
-  }, [autoRotate]);
-
-  // Re-build Pattern Cloth Simulation when measurements, pattern or fabric changes
-  useEffect(() => {
-    if (!sceneRef.current) return;
-
-    if (!isDressed) {
-      if (garmentMeshRef.current) {
-        garmentMeshRef.current.visible = false;
-      }
-      return;
-    }
-
-    // 1. Generate 2D-to-3D Meshes for pattern pieces
-    const pieceMeshes = project.patternPieces.map((piece) => ({
-      pieceId: piece.id,
-      mesh: generatePatternMesh(piece, 22),
-    }));
-
-    // 2. Set up Colliders matching current avatar measurements
-    const chestR = (project.bodyProfile.chestGirth / (2 * Math.PI)) * 0.01;
-    const halfShoulder = (project.bodyProfile.shoulderWidth * 0.5) * 0.01;
-
-    // Adjust arm position slightly based on active pose
-    let armSpread = 0.08;
-    let armDrop = 0.65;
-    if (activePose === 'relaxed') {
-      armSpread = 0.06;
-      armDrop = 0.62;
-    } else if (activePose === 'runway') {
-      armSpread = 0.12;
-      armDrop = 0.68;
-    }
-
-    const colliders: AvatarCollider[] = [
-      {
-        type: 'capsule',
-        name: 'torso_chest',
-        p0: [0, 1.06, 0],
-        p1: [0, 0.15, 0], // Anatomical torso from clavicles down to hips
-        radius: Math.max(0.13, chestR * 0.92),
-      },
-      {
-        type: 'capsule',
-        name: 'shoulder_bridge',
-        p0: [-halfShoulder, 1.025, 0],
-        p1: [halfShoulder, 1.025, 0],
-        radius: 0.065,
-      },
-      {
-        type: 'capsule',
-        name: 'neck',
-        p0: [0, 1.06, 0],
-        p1: [0, 1.25, 0],
-        radius: 0.062,
-      },
-      {
-        type: 'capsule',
-        name: 'arm_left',
-        p0: [-halfShoulder, 1.01, 0],
-        p1: [-halfShoulder - armSpread, armDrop, 0.02],
-        radius: 0.055,
-      },
-      {
-        type: 'capsule',
-        name: 'arm_right',
-        p0: [halfShoulder, 1.01, 0],
-        p1: [halfShoulder + armSpread, armDrop, 0.02],
-        radius: 0.055,
-      },
-    ];
-
-    // 3. Create XPBD Solver
-    const sim = createClothSimulation(
-      pieceMeshes,
+    draftRef.current = draft;
+  }, [draft]);
+  const autoPlacements = () =>
+    automaticPlacements(
+      project.patternPieces,
       project.sewingRelationships,
-      project.fabric,
-      colliders
+      armSideResolver(project.patternPieces, project.sewingRelationships)
     );
-    simRef.current = sim;
 
-    // 4. Create Three.js BufferGeometry
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(sim.positions, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(sim.normals, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(sim.uvs, 2));
-    geo.setAttribute('color', new THREE.BufferAttribute(sim.strainColors, 3));
-    geo.setIndex(new THREE.BufferAttribute(sim.indices, 1));
-
-    // Calibrated PBR Fabric Material with micro-structure normal map & roughness map
-    const fabricMat = createCalibratedFabricMaterial(project.fabric, {
-      uvRepeat: 32,
-      wireframe: viewMode === 'wireframe',
-      useStrainColors: viewMode === 'strain',
-    });
-
-    if (garmentMeshRef.current) {
-      sceneRef.current.remove(garmentMeshRef.current);
-      garmentMeshRef.current.geometry.dispose();
-    }
-
-    const mesh = new THREE.Mesh(geo, fabricMat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.visible = isDressed;
-    sceneRef.current.add(mesh);
-    garmentMeshRef.current = mesh;
-
-    // Pre-settle simulation for 60 steps so seams are pulled completely closed and fabric rests naturally
-    for (let i = 0; i < 60; i++) {
-      sim.stepSimulation(0.016, 1.0);
-    }
-    geo.attributes.position.needsUpdate = true;
-    geo.attributes.normal.needsUpdate = true;
-    geo.attributes.color.needsUpdate = true;
-
-    setAvgTension(Number(sim.getAverageTensionKPa().toFixed(1)));
-    setMaxTension(Number(sim.getMaxTensionKPa().toFixed(1)));
-  }, [project.patternPieces, project.fabric, project.bodyProfile, isDressed, activePose]);
-
-  // View Mode Updates (Fabric vs Strain Heatmap vs Wireframe)
+  // Body + garment, rebuilt when measurements, pattern, fabric, pose or presentation change
   useEffect(() => {
-    if (!garmentMeshRef.current) return;
-    const newMat = createCalibratedFabricMaterial(project.fabric, {
-      uvRepeat: 32,
-      wireframe: viewMode === 'wireframe',
-      useStrainColors: viewMode === 'strain',
-    });
-    garmentMeshRef.current.material = newMat;
-  }, [viewMode, project.fabric]);
-
-  // Main Render & Simulation Loop
-  useEffect(() => {
-    let animId: number;
-
-    const animate = () => {
-      animId = requestAnimationFrame(animate);
-
-      if (controlsRef.current) {
-        controlsRef.current.update();
-      }
-
-      if (isDressed && simRef.current && garmentMeshRef.current) {
-        simRef.current.stepSimulation(0.016, 1.0);
-        const geo = garmentMeshRef.current.geometry;
-        geo.attributes.position.needsUpdate = true;
-        geo.attributes.normal.needsUpdate = true;
-        geo.attributes.color.needsUpdate = true;
-
-        setAvgTension(Number(simRef.current.getAverageTensionKPa().toFixed(1)));
-        setMaxTension(Number(simRef.current.getMaxTensionKPa().toFixed(1)));
-      }
-
-      if (rendererRef.current && sceneRef.current && cameraRef.current) {
-        rendererRef.current.render(sceneRef.current, cameraRef.current);
-      }
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (arranging) {
+      // the pieces are sewn in A-pose, so they are arranged around the A-pose mannequin
+      const aBody = createBodyModel(project.bodyProfile, { pose: 'a-pose', abductionDeg: START_ABDUCTION });
+      const aRoot = new THREE.Group();
+      aRoot.add(createMannequin(aBody, { finish: mannequinFinish }));
+      const preview = createArrangementPreview(project.patternPieces, project.sewingRelationships, aBody);
+      preview.update(draftRef.current ?? project.piecePlacements);
+      aRoot.add(preview.group);
+      stage.content.add(aRoot);
+      previewRef.current = preview;
+      return () => {
+        previewRef.current = null;
+        preview.dispose();
+        stage.content.remove(aRoot);
+        disposeObject(aRoot);
+      };
+    }
+    const body = createBodyModel(project.bodyProfile, { pose: activePose });
+    const root = new THREE.Group();
+    root.add(createMannequin(body, { finish: mannequinFinish }));
+    let garment: FittedGarment | null = null;
+    if (isDressed) {
+      garment =
+        project.patternSource === 'custom' || !project.patternPieces.length
+          ? emptyGarment()
+          : createFittedTee(body, teeSpecFromPattern(project.patternPieces, project.bodyProfile), project.fabric, {
+              viewMode: viewModeRef.current === 'strain' ? 'ease' : viewModeRef.current,
+            });
+      root.add(garment.group);
+      root.add(createStylingTrousers(body));
+    }
+    stage.content.add(root);
+    garmentRef.current = garment;
+    setFit(garment?.report ?? null);
+    // physics drape of the actual pattern replaces the quick fit when it is ready
+    const stopDrape = garment
+      ? swapInPhysicsDrape({
+          root,
+          placeholder: garment,
+          body,
+          profile: project.bodyProfile,
+          pose: activePose,
+          pieces: project.patternPieces,
+          relationships: project.sewingRelationships,
+      placements: project.piecePlacements,
+          fabric: project.fabric,
+          viewMode: () => (viewModeRef.current === 'strain' ? 'ease' : viewModeRef.current),
+          onGarment: (g) => {
+            garmentRef.current = g;
+            setFit(g.report);
+          },
+          onStatus: setDrape,
+        })
+      : (setDrape({ state: 'off' }), () => {});
+    if (framedStageRef.current !== stage) {
+      // ?view=upper opens framed on the garment (also handy for deep links)
+      const upper = new URLSearchParams(window.location.search).get('view') === 'upper';
+      stage.frame(body.height, upper ? 'upper' : 'full');
+      framedStageRef.current = stage;
+    }
+    return () => {
+      stopDrape();
+      stage.content.remove(root);
+      disposeObject(root);
+      garmentRef.current = null;
     };
+  }, [stageRef, project.bodyProfile, project.patternPieces, project.sewingRelationships, project.piecePlacements, project.patternSource, project.fabric, activePose, isDressed, mannequinFinish, arranging]);
 
-    animId = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animId);
-  }, [isDressed]);
+  // Live arrangement preview
+  useEffect(() => {
+    const preview = previewRef.current;
+    if (!preview || !draft) return;
+    preview.update(draft);
+    preview.select(selectedPiece);
+  }, [draft, selectedPiece]);
+
+  // Drag a piece: sideways moves it around the body (or arm), up/down raises or lowers it
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !arranging) return;
+    const el = stage.renderer.domElement;
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    let drag: { id: string; x: number; y: number; start: PiecePlacement } | null = null;
+    const toNdc = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    };
+    const down = (e: PointerEvent) => {
+      const preview = previewRef.current;
+      const current = draftRef.current;
+      if (!preview || !current) return;
+      toNdc(e);
+      ray.setFromCamera(ndc, stage.camera);
+      const hit = ray.intersectObject(preview.pickable, false)[0];
+      const id = hit ? preview.pieceAt(hit) : null;
+      if (!id || !current[id]) return;
+      setSelectedPiece(id);
+      drag = { id, x: e.clientX, y: e.clientY, start: { ...current[id] } };
+      stage.controls.enabled = false;
+      el.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    };
+    const move = (e: PointerEvent) => {
+      if (!drag) return;
+      const { id, start } = drag;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      const isArm = start.anchor === 'arm-left' || start.anchor === 'arm-right';
+      let angle = start.angleDeg + dx * 0.4;
+      angle = ((((angle + 180) % 360) + 360) % 360) - 180;
+      const offset = Math.max(-200, Math.min(200, start.offsetMm + (isArm ? dy : -dy) * 1.2));
+      setDraft((d) => (d ? { ...d, [id]: { ...d[id], angleDeg: angle, offsetMm: offset } } : d));
+    };
+    const up = (e: PointerEvent) => {
+      if (!drag) return;
+      drag = null;
+      stage.controls.enabled = true;
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      stage.controls.enabled = true;
+    };
+  }, [stageRef, arranging]);
+
+  const startArranging = () => {
+    setDraft({ ...autoPlacements(), ...(project.piecePlacements ?? {}) });
+    setSelectedPiece(null);
+    setAi({ state: 'idle' });
+    setAiPose(null);
+    setArranging(true);
+  };
+  const resetArrangement = () => {
+    setDraft(autoPlacements());
+    setAi({ state: 'idle' });
+    setAiPose(null);
+  };
+  const applyArrangement = () => {
+    garmentStore.setPiecePlacements(draft ?? undefined);
+    if (aiPose) setActivePose(aiPose);
+    setIsDressed(true);
+    setArranging(false);
+  };
+  const runAi = async () => {
+    setAi({ state: 'loading', progress: 0 });
+    try {
+      // Built-in arranger (free, in the browser). The Claude version is opt-in:
+      // NEXT_PUBLIC_AI_ARRANGE=claude plus an ANTHROPIC_API_KEY with credit.
+      if (process.env.NEXT_PUBLIC_AI_ARRANGE !== 'claude') {
+        const aBody = createBodyModel(project.bodyProfile, { pose: 'a-pose', abductionDeg: START_ABDUCTION });
+        const res = await smartArrange(project.patternPieces, project.sewingRelationships, aBody, {
+          onProgress: (f) => setAi({ state: 'loading', progress: f }),
+        });
+        setDraft(res.placements);
+        setAiPose(null);
+        setAi({ state: 'done', summary: res.summary, reasons: res.reasons });
+        return;
+      }
+      const gender = createBodyModel(project.bodyProfile).gender;
+      const r = await requestAiArrangement({
+        garmentCategory: project.garmentCategory,
+        gender,
+        heightCm: project.bodyProfile.height || 178,
+        pieces: project.patternPieces,
+        relationships: project.sewingRelationships,
+      });
+      setDraft((d) => ({ ...(d ?? {}), ...r.placements }));
+      setAiPose(r.pose);
+      setAi({ state: 'done', summary: r.summary, pose: r.pose });
+    } catch (err) {
+      setAi({ state: 'error', message: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  // View mode only swaps the garment material
+  useEffect(() => {
+    viewModeRef.current = viewMode;
+    garmentRef.current?.setViewMode(viewMode === 'strain' ? 'ease' : viewMode);
+  }, [viewMode]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const preset = {
+      studio: { color: '#FFFFFF', intensity: 1.7, bg: '#F2EFE9' },
+      runway: { color: '#FFFFFF', intensity: 2.2, bg: '#E7E3DC' },
+      golden: { color: '#FFE2B3', intensity: 1.8, bg: '#F3EADB' },
+    }[lightingPreset];
+    stage.keyLight.color.set(preset.color);
+    stage.keyLight.intensity = preset.intensity;
+    stage.setBackground(preset.bg);
+  }, [stageRef, lightingPreset]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    stage.controls.autoRotate = autoRotate;
+    stage.controls.autoRotateSpeed = 1.8;
+  }, [stageRef, autoRotate]);
 
   // Camera View Switcher
   const setCameraView = (view: 'front' | 'back' | 'side' | 'full') => {
-    if (!cameraRef.current || !controlsRef.current) return;
-    const controls = controlsRef.current;
-    const camera = cameraRef.current;
-
-    switch (view) {
-      case 'front':
-        camera.position.set(0, 0.95, 2.05);
-        break;
-      case 'back':
-        camera.position.set(0, 0.95, -2.05);
-        break;
-      case 'side':
-        camera.position.set(-2.05, 0.95, 0);
-        break;
-      case 'full':
-        camera.position.set(1.4, 0.95, 1.9);
-        break;
-    }
-    controls.target.set(0, 0.85, 0);
-    controls.update();
+    const stage = stageRef.current;
+    if (!stage) return;
+    const h = (project.bodyProfile.height || 178) / 100;
+    if (view === 'front') stage.frame(h, 'upper', 0);
+    else if (view === 'back') stage.frame(h, 'upper', Math.PI);
+    else if (view === 'side') stage.frame(h, 'upper', -Math.PI / 2);
+    else stage.frame(h, 'full', 0.45);
   };
 
   // Sizing Handler
@@ -483,100 +428,109 @@ export function VirtualFittingRoom() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
         {/* CENTER / 3D VIEWPORT: 8 Columns on XL */}
         <div className="xl:col-span-8 bg-white rounded-2xl border border-line shadow-xs flex flex-col overflow-hidden min-h-[620px] relative">
-          {/* Top Floating Viewport Control Bar */}
-          <div className="absolute top-4 left-4 z-20 flex items-center gap-2 bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-2xl border border-line shadow-sm text-xs">
-            <div className="flex items-center gap-2 font-semibold text-brand mr-1 border-r border-line pr-2.5">
-              <Sparkles className="w-3.5 h-3.5 text-brand" />
-              <span>Virtual Dressing (XPBD)</span>
-            </div>
-
-            {/* Dress / Undress Toggle */}
-            <button
-              onClick={() => setIsDressed(!isDressed)}
-              className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                isDressed
-                  ? 'bg-brand text-white shadow-xs'
-                  : 'bg-surface border border-line text-ink-2'
-              }`}
-            >
-              <Shirt className="w-3.5 h-3.5" />
-              <span>{isDressed ? 'Dressed' : 'Undressed'}</span>
-            </button>
-
-            {/* View Mode (Fabric vs Heatmap vs Wireframe) */}
-            <div className="flex items-center bg-surface p-0.5 rounded-xl border border-line">
-              <button
-                onClick={() => setViewMode('fabric')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  viewMode === 'fabric'
-                    ? 'bg-white text-ink shadow-xs'
-                    : 'text-ink-2 hover:text-ink'
-                }`}
+          {/* Viewport controls */}
+          <div className="absolute top-4 left-4 right-4 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+            <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
+              <Button
+                variant="secondary"
+                size="sm"
+                pressed={arranging}
+                onClick={() => (arranging ? setArranging(false) : startArranging())}
+                className="bg-card/95 shadow-xs"
               >
-                PBR Cloth
-              </button>
-              <button
-                onClick={() => setViewMode('strain')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1 ${
-                  viewMode === 'strain'
-                    ? 'bg-white text-ink shadow-xs'
-                    : 'text-ink-2 hover:text-ink'
-                }`}
+                <Move3d aria-hidden /> Arrange
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                pressed={isDressed}
+                onClick={() => setIsDressed(!isDressed)}
+                className="bg-card/95 shadow-xs"
+                disabled={arranging}
               >
-                <Activity className="w-3 h-3 text-brand" />
-                <span>Strain Heatmap</span>
-              </button>
-              <button
-                onClick={() => setViewMode('wireframe')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  viewMode === 'wireframe'
-                    ? 'bg-white text-ink shadow-xs'
-                    : 'text-ink-2 hover:text-ink'
-                }`}
-              >
-                Wireframe
-              </button>
-            </div>
-          </div>
-
-          {/* Floating Tension & Heatmap Analytics Card */}
-          <div className="absolute top-4 right-4 z-20 bg-white/95 backdrop-blur-md p-4 rounded-2xl border border-line shadow-sm text-xs space-y-2 min-w-[210px]">
-            <div className="flex items-center justify-between border-b border-line pb-2">
-              <span className="font-semibold text-ink flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-brand" /> Fit & Tension
-              </span>
-              <span className="text-xs text-brand font-mono font-semibold bg-brand-soft px-1.5 py-0.5 rounded-full">
-                Live XPBD
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-ink-2">Mean Stress:</span>
-              <span className="font-mono text-ink font-semibold">{avgTension} kPa</span>
+                <Shirt aria-hidden /> {isDressed ? 'Dressed' : 'Undressed'}
+              </Button>
+              <SegmentedControl
+                label="Garment view"
+                size="sm"
+                className="bg-card/95 shadow-xs"
+                value={viewMode}
+                onChange={setViewMode}
+                options={[
+                  { value: 'fabric', label: 'Fabric' },
+                  { value: 'strain', label: 'Ease map', icon: Activity },
+                  { value: 'wireframe', label: 'Mesh' },
+                ]}
+              />
+              <SegmentedControl
+                label="Mannequin finish"
+                size="sm"
+                className="bg-card/95 shadow-xs"
+                value={mannequinFinish}
+                onChange={setMannequinFinish}
+                options={[
+                  { value: 'gloss-white', label: 'White' },
+                  { value: 'matte-grey', label: 'Grey' },
+                  { value: 'matte-black', label: 'Black' },
+                ]}
+              />
             </div>
 
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-ink-2">Peak Pinch Tension:</span>
-              <span className="font-mono text-accent font-semibold">{maxTension} kPa</span>
-            </div>
-
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-ink-2">Fit Calibration:</span>
-              <span className="inline-flex items-center gap-1 font-semibold text-brand">
-                <Check className="w-3 h-3 stroke-[3]" /> Tailored Ease
-              </span>
-            </div>
-
-            {viewMode === 'strain' && (
-              <div className="pt-2 border-t border-line space-y-1">
-                <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-blue-500 via-emerald-400 to-red-500" />
-                <div className="flex justify-between text-xs text-ink font-mono font-semibold">
-                  <span>Relaxed (0%)</span>
-                  <span>Optimal (+5%)</span>
-                  <span>Tension (+12%)</span>
+            <div className="flex flex-col items-end gap-2">
+            {arranging && draft && (
+              <ArrangePanel
+                pieces={project.patternPieces.map((p) => ({ id: p.id, name: p.name, color: pieceColor(project.patternPieces, p.id) }))}
+                placements={draft}
+                selectedId={selectedPiece}
+                onSelect={setSelectedPiece}
+                onChange={(id, patch) => setDraft((d) => (d && d[id] ? { ...d, [id]: { ...d[id], ...patch } } : d))}
+                onReset={resetArrangement}
+                onCancel={() => setArranging(false)}
+                onApply={applyArrangement}
+                ai={ai}
+                onAi={runAi}
+              />
+            )}
+            {!arranging && isDressed && <DrapeStatusBadge status={drape} />}
+            {!arranging && isDressed && fit && (
+              <div className="pointer-events-auto bg-card/95 backdrop-blur-md p-3 rounded-xl border border-line shadow-xs text-xs space-y-1.5 min-w-[200px]">
+                <p className="font-semibold text-ink">Fit</p>
+                {[
+                  ['Chest ease', fit.chestEaseCm],
+                  ['Waist ease', fit.waistEaseCm],
+                  ['Hem ease', fit.hemEaseCm],
+                ].map(([label, value]) => (
+                  <div key={label as string} className="flex justify-between gap-4">
+                    <span className="text-ink-2">{label}</span>
+                    <span className="font-mono text-ink">
+                      {(value as number) >= 0 ? '+' : '−'}
+                      {Math.abs(value as number).toFixed(1)} cm
+                    </span>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-4 pt-1.5 border-t border-line">
+                  <span className="text-ink-2">Verdict</span>
+                  <span className="font-medium text-ink">
+                    {fit.chestEaseCm < 4 ? 'Close fit' : fit.chestEaseCm < 12 ? 'Regular fit' : 'Relaxed fit'}
+                  </span>
                 </div>
+                {viewMode === 'strain' && (
+                  <div className="pt-1.5 border-t border-line space-y-1">
+                    <div
+                      className="h-1.5 w-full rounded-full"
+                      style={{ background: 'linear-gradient(to right, #d62d20, #f08c00, #f2c400, #3fae5a, #2b7bb9)' }}
+                      aria-hidden
+                    />
+                    <div className="flex justify-between text-muted">
+                      <span>Tight</span>
+                      <span>Comfortable</span>
+                      <span>Loose</span>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
+            </div>
           </div>
 
           {/* Three.js Canvas Container */}

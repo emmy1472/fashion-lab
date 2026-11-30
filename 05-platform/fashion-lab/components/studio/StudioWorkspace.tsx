@@ -15,6 +15,13 @@ import { Live3DPanel } from "./Live3DPanel";
 import { ScratchDemoModal } from "./ScratchDemoModal";
 import { OutfitBuilderModal } from "./OutfitBuilderModal";
 import { PatternEditor2D } from "@/components/production/PatternEditor2D";
+import { PatternStudio2D } from "@/components/production/PatternStudio2D";
+import { studioSim, useStudioSimHotkeys } from "@/lib/production/studioSim";
+import { useRegisterCommands } from "@/lib/production/commands";
+import { cancelRunningDrape } from "@/lib/production/cloth/drapeJob";
+import { PROJECT_STAGES, projectHref } from "@/lib/production/stages";
+import { CommandPaletteHost } from "./CommandPalette";
+import { useRouter } from "next/navigation";
 import { PatternDriven3DViewer } from "@/components/production/PatternDriven3DViewer";
 import { StudioPropertiesDrawer } from "@/components/production/StudioPropertiesDrawer";
 import { useGarmentProject, garmentStore } from "@/lib/production/store";
@@ -29,7 +36,7 @@ import {
 import { STYLES } from "@/lib/studio/patterns.js";
 import { allArt } from "@/lib/studio/graphics.js";
 import { renderSVG, render3DTextureSVG } from "@/lib/studio/render.js";
-import { exportMockupPNG, exportSVG, exportProject } from "@/lib/studio/export.js";
+import { exportMockupPNG, exportSVG, exportSpecPDF, exportKit } from "@/lib/studio/export.js";
 
 interface Props {
   initialGarmentId?: string;
@@ -47,7 +54,13 @@ interface StudioSnapshot {
 
 export function StudioWorkspace({ initialGarmentId = "track-jacket" }: Props) {
   const project = useGarmentProject();
-  const [studioMode, setStudioMode] = useState<StudioMode>("cad");
+  // ?mode=artwork deep-links into the artwork studio. The studio only renders client-side
+  // (the project shell shows a loading state on the server), so reading the URL here is safe.
+  const [studioMode, setStudioMode] = useState<StudioMode>(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode") === "artwork"
+      ? "artwork"
+      : "cad"
+  );
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("split50");
   const [splitRatio, setSplitRatio] = useState<number>(0.50);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState(false);
@@ -191,6 +204,42 @@ export function StudioWorkspace({ initialGarmentId = "track-jacket" }: Props) {
   }, [garment, activeView]);
 
   // Zone colors dictionary (includes all Garment, Cut & Split Panel defaults)
+  const [patternView, setPatternView] = useState<"edit" | "draft">("edit");
+  useStudioSimHotkeys(); // Space toggles live simulation
+  const router = useRouter();
+  useRegisterCommands("workspace", () => {
+    const live = studioSim.get().live;
+    return [
+      { id: "sim.live", title: live ? "Pause live simulation" : "Go live (re-drape on every edit)", group: "3D", keywords: ["simulate", "simulation", "sim", "physics", "pause", "play", "live"], shortcut: "Space", run: () => studioSim.toggleLive() },
+      { id: "sim.fine", title: "Drape (fine quality)", group: "3D", keywords: ["simulate", "simulation", "sim", "physics", "run", "high quality", "final"], run: () => studioSim.requestFine() },
+      {
+        id: "sim.cancel",
+        title: "Cancel running drape",
+        group: "3D",
+        keywords: ["stop", "abort", "simulation"],
+        run: () => {
+          if (cancelRunningDrape()) {
+            studioSim.setStatus({ state: "off" });
+            studioSim.setStale(true);
+          }
+        },
+      },
+      { id: "layout.split", title: "Layout: 2D and 3D side by side", group: "View", keywords: ["split", "50/50", "both"], run: () => handleLayoutChange("split50") },
+      { id: "layout.3d", title: "Layout: 3D only", group: "View", keywords: ["maximize 3d", "full screen 3d", "avatar"], run: () => handleLayoutChange("max3d") },
+      { id: "layout.2d", title: "Layout: 2D only", group: "View", keywords: ["maximize 2d", "full screen 2d", "pattern"], run: () => handleLayoutChange("max2d") },
+      { id: "pattern.viewEdit", title: "Pattern: edit view", group: "View", keywords: ["studio", "editor"], run: () => setPatternView("edit") },
+      { id: "pattern.viewDraft", title: "Pattern: drafting sheet view", group: "View", keywords: ["dimensions", "notches", "grade", "dxf", "technical"], run: () => setPatternView("draft") },
+      { id: "mode.artwork", title: "Switch to Artwork", group: "View", keywords: ["print", "graphics", "colourway", "texture"], run: () => setStudioMode("artwork") },
+      { id: "mode.pattern", title: "Switch to Pattern", group: "View", keywords: ["cad", "pattern"], run: () => setStudioMode("cad") },
+      ...PROJECT_STAGES.map((st) => ({
+        id: `stage.${st.slug}`,
+        title: `Go to ${st.id}. ${st.name}`,
+        group: "Stages",
+        keywords: ["navigate", "open", "stage", "step", st.description],
+        run: () => router.push(projectHref(project.id, st.slug)),
+      })),
+    ];
+  });
   const [zoneColors, setZoneColors] = useState<Record<string, string>>({
     body: "#062D24",
     cutL: "#10B981",
@@ -374,6 +423,8 @@ export function StudioWorkspace({ initialGarmentId = "track-jacket" }: Props) {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      // already handled by a more specific editor (e.g. the 2D pattern studio's own undo)
+      if (e.defaultPrevented) return;
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -1088,11 +1139,14 @@ export function StudioWorkspace({ initialGarmentId = "track-jacket" }: Props) {
         await exportSVG(proj, activeView);
       } else if (format === "png") {
         await exportMockupPNG(proj, activeView, 3);
-      } else if (format === "pdf" || format === "zip") {
-        exportProject(proj);
+      } else if (format === "pdf") {
+        await exportSpecPDF(proj);
+      } else if (format === "zip") {
+        await exportKit(proj);
       }
-    } catch (err: any) {
-      alert(`Exporting ${format.toUpperCase()}: ${err.message || "Completed"}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Couldn't export ${format.toUpperCase()}: ${message}`);
     }
   };
 
@@ -1145,9 +1199,27 @@ export function StudioWorkspace({ initialGarmentId = "track-jacket" }: Props) {
             {splitRatio < 1 && (
               <div
                 style={{ width: `${(1 - splitRatio) * 100}%` }}
-                className="h-full min-w-0"
+                className="relative h-full min-w-0"
               >
-                <PatternEditor2D />
+                {patternView === "edit" ? <PatternStudio2D /> : <PatternEditor2D />}
+                <div
+                  role="radiogroup"
+                  aria-label="Pattern view"
+                  className="absolute bottom-10 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-line bg-card/95 p-0.5 text-xs shadow-xs"
+                >
+                  {([["edit", "Edit pattern"], ["draft", "Drafting"]] as const).map(([v, label]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      role="radio"
+                      aria-checked={patternView === v}
+                      onClick={() => setPatternView(v)}
+                      className={`rounded-md px-2.5 py-1 font-medium ${patternView === v ? "bg-brand text-white" : "text-ink-2 hover:text-ink"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -1293,6 +1365,8 @@ export function StudioWorkspace({ initialGarmentId = "track-jacket" }: Props) {
           />
         </div>
       )}
+
+      <CommandPaletteHost />
 
       {/* Video Walkthrough Modal for "Design from Scratch" */}
       <ScratchDemoModal

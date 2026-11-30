@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSelectedLayoutSegment } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check, FileText, Loader2 } from 'lucide-react';
@@ -20,10 +20,17 @@ import {
 } from '@/lib/production/stages';
 import { TechPackModal } from '@/components/production/TechPackModal';
 import { Button, ButtonLink } from '@/components/ui/button';
+import { validatePattern } from '@/lib/production/patternValidation';
 
 /** Stages whose completion can be derived from real project data. */
 function isStageComplete(stage: ProjectStage, project: GarmentProject): boolean {
   switch (stage.slug) {
+    case 'design':
+      return (
+        project.patternPieces.length > 0 &&
+        project.sewingRelationships.length > 0 &&
+        validatePattern(project.patternPieces, project.sewingRelationships).length === 0
+      );
     case 'trims':
       return project.components.length > 0 && project.components.every((c) => c.status === 'ready');
     case 'assembly':
@@ -89,6 +96,10 @@ export function ProjectShell({
   // `project` is read above so this re-evaluates whenever the store changes.
   const isReady = project.id === projectId && garmentStore.isLoaded(projectId);
   const isMissing = !isReady && missingId === projectId;
+  const designIssues = useMemo(
+    () => validatePattern(project.patternPieces, project.sewingRelationships),
+    [project.patternPieces, project.sewingRelationships]
+  );
 
   // Load the project named in the URL into the shared store.
   useEffect(() => {
@@ -190,12 +201,22 @@ export function ProjectShell({
               {PROJECT_STAGES.filter((s) => s.phase === phase).map((stage) => {
                 const isActive = stage.slug === currentStage?.slug;
                 const isDone = isReady && isStageComplete(stage, project);
+                // issue dot: only the pattern stage has checks today (errors red, warnings amber)
+                const stageIssues = isReady && stage.slug === 'design' ? designIssues : null;
+                const errs = stageIssues ? stageIssues.filter((i) => i.severity === 'error').length : 0;
+                const warns = stageIssues ? stageIssues.length - errs : 0;
                 return (
                   <Link
                     key={stage.slug}
                     href={projectHref(projectId, stage.slug)}
                     aria-current={isActive ? 'page' : undefined}
-                    title={stage.description}
+                    title={
+                      errs || warns
+                        ? `${stage.description} — ${errs ? `${errs} error${errs > 1 ? 's' : ''}` : ''}${errs && warns ? ', ' : ''}${warns ? `${warns} warning${warns > 1 ? 's' : ''}` : ''}`
+                        : isDone
+                          ? `${stage.description} — complete`
+                          : stage.description
+                    }
                     className={`relative flex items-center gap-2 px-2 py-2.5 text-[13px] whitespace-nowrap transition-colors ${
                       isActive
                         ? 'text-ink font-semibold'
@@ -214,6 +235,12 @@ export function ProjectShell({
                       {isDone && !isActive ? <Check className="w-3 h-3" aria-label="complete" /> : stage.id}
                     </span>
                     {stage.name}
+                    {(errs > 0 || warns > 0) && (
+                      <span
+                        className={`absolute top-1.5 left-6 w-2 h-2 rounded-full ring-2 ring-card ${errs ? 'bg-danger' : 'bg-warning'}`}
+                        aria-label={`${errs + warns} issue${errs + warns > 1 ? 's' : ''}`}
+                      />
+                    )}
                     {isActive && (
                       <span className="absolute left-2 right-2 bottom-0 h-0.5 rounded-full bg-brand" aria-hidden />
                     )}
