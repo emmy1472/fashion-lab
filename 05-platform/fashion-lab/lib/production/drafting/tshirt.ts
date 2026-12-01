@@ -17,6 +17,7 @@
  * - Automatic Seam Length Matching validation
  */
 
+import { autoLayout } from '../patternEdit';
 import {
   BodyMeasurementProfile,
   PatternPiece,
@@ -41,6 +42,8 @@ export interface TShirtDraftOptions {
   neckDropFrontMm?: number; // front neck depth
   neckWidthMm?: number; // total neck width opening
   neckStyle?: 'crew' | 'v';
+  /** false = sleeveless (armholes left open as finished edges). Default true. */
+  sleeves?: boolean;
   seamAllowanceMm?: number; // default: 10mm
   hemAllowanceMm?: number; // default: 25mm
 }
@@ -428,9 +431,32 @@ export function draftTShirt(
   // -------------------------------------------------------------
   // 3. SLEEVES (Drafted to mathematically match total armhole)
   // -------------------------------------------------------------
-  const totalArmholeArc = (f_armhole_len + b_armhole_len) * 1.03; // 3% ease for sleeve cap insertion
   const halfSleeveBicep = Math.max(170, (bicepGirth + 50) / 2);
-  const capHeight = scyeDepth * 0.65;
+  // Sleeve cap: each half of the cap is sewn into one armhole (front / back), so it must match
+  // that armhole's length plus a little ease to set it in (1–3% for jersey). The cap height is
+  // solved for that length; the sleeve width stays driven by the bicep.
+  const capEase = 0.02;
+  const targetHalfCap = ((f_armhole_len + b_armhole_len) / 2) * (1 + capEase);
+  const halfCapLength = (h: number) => {
+    const pts = sampleCubicBezierUniform(
+      pt(0, 0),
+      pt(halfSleeveBicep * 0.38, -h * 0.15),
+      pt(halfSleeveBicep * 0.72, h * 0.45),
+      pt(halfSleeveBicep, h),
+      48
+    );
+    return pts.reduce((acc, p, i) => (i === 0 ? 0 : acc + dist(pts[i - 1], p)), 0);
+  };
+  let capLo = halfSleeveBicep * 0.12;
+  let capHi = halfSleeveBicep * 1.4;
+  for (let k = 0; k < 40; k++) {
+    const mid = (capLo + capHi) / 2;
+    if (halfCapLength(mid) < targetHalfCap) capLo = mid;
+    else capHi = mid;
+  }
+  // if even the flattest cap is longer than the armhole, the sleeve is too wide for it: keep the
+  // flattest cap (the seam check will report the difference)
+  const capHeight = (capLo + capHi) / 2;
   const cuffHalfWidth = halfSleeveBicep * 0.88;
 
   // Sleeve Cap S-Curve Points
@@ -524,6 +550,7 @@ export function draftTShirt(
     id: 'piece_sleeve_left',
     name: 'Left Sleeve',
     pieceKey: 'sleeve_l',
+    linkGroup: 'sleeves',
     category: 'sleeve',
     boundary: sleeveEdges,
     seamLine: sleeveSeamLine,
@@ -550,6 +577,7 @@ export function draftTShirt(
     id: 'piece_sleeve_right',
     name: 'Right Sleeve',
     pieceKey: 'sleeve_r',
+    linkGroup: 'sleeves',
     category: 'sleeve',
     boundary: sleeveEdges,
     seamLine: sleeveSeamLine,
@@ -828,8 +856,14 @@ export function draftTShirt(
     },
   ];
 
+  const withSleeves = options.sleeves !== false;
+  const pieces = withSleeves
+    ? [frontPiece, backPiece, leftSleevePiece, rightSleevePiece, collarPiece]
+    : [frontPiece, backPiece, collarPiece];
+  const ids = new Set(pieces.map((p) => p.id));
   return {
-    pieces: [frontPiece, backPiece, leftSleevePiece, rightSleevePiece, collarPiece],
-    sewingRelationships,
+    // laid out on the table without overlaps (the 2D editor shows them as drafted)
+    pieces: autoLayout(pieces),
+    sewingRelationships: sewingRelationships.filter((r) => ids.has(r.edgeA.pieceId) && ids.has(r.edgeB.pieceId)),
   };
 }

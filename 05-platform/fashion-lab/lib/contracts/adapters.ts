@@ -1,3 +1,4 @@
+import type { PlacementMap } from '@/lib/production/cloth/placement';
 import {
   GarmentDocument,
   GDM_SCHEMA_VERSION,
@@ -27,6 +28,12 @@ export interface GarmentProject {
   bodyProfile: BodyMeasurementProfile;
   patternPieces: PatternPiece[];
   sewingRelationships: SewingRelationship[];
+  /** Arrangement of the pieces on the mannequin for the cloth simulation (absent = automatic). */
+  piecePlacements?: PlacementMap;
+  /** 'parametric' = drafted from measurements (default); 'custom' = edited or drawn by a designer. */
+  patternSource?: 'parametric' | 'custom';
+  draftOptions?: import('../production/drafting/tshirt').TShirtDraftOptions;
+  patternComments?: import('../production/types').PatternComment[];
   fabric: FabricMaterial;
   cuttingPlan: CuttingPlan;
   components: GarmentComponent[];
@@ -97,6 +104,10 @@ export function projectToGDM(
       pieces: project.patternPieces,
       sewingRelationships: project.sewingRelationships,
       activeUnits: project.bodyProfile.unit || 'cm',
+      ...(project.piecePlacements ? { placements: project.piecePlacements } : {}),
+      ...(project.patternSource ? { source: project.patternSource } : {}),
+      ...(project.draftOptions ? { draftOptions: project.draftOptions } : {}),
+      ...(project.patternComments?.length ? { comments: project.patternComments } : {}),
     },
     material: project.fabric,
     manufacturing: {
@@ -122,6 +133,10 @@ export function gdmToProject(doc: GarmentDocument): GarmentProject {
     bodyProfile: doc.bodyProfile ?? DEFAULT_MEASUREMENT_PROFILE,
     patternPieces: doc.patterns.pieces,
     sewingRelationships: doc.patterns.sewingRelationships,
+    piecePlacements: doc.patterns.placements,
+    patternSource: doc.patterns.source,
+    draftOptions: doc.patterns.draftOptions,
+    patternComments: doc.patterns.comments,
     fabric: doc.material,
     cuttingPlan: doc.manufacturing.cuttingPlan,
     components: doc.manufacturing.components ?? STANDARD_COMPONENTS,

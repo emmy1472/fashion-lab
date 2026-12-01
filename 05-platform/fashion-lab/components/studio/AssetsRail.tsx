@@ -14,10 +14,14 @@ import {
   X,
   PenTool,
   RotateCcw,
-  Link2,
   Check,
   Play,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Tabs } from "@/components/ui/tabs";
 
 export interface CustomCutLine {
   id: string;
@@ -303,560 +307,414 @@ export function AssetsRail({
     scratchConfig?.baseMode === "exploded" ||
     (scratchConfig?.explodeAmount || 0) > 10;
 
+  const q = searchQuery.trim().toLowerCase();
+  const filteredEmblems = (q
+    ? emblems.filter((a) => `${a.name || ""} ${a.id}`.toLowerCase().includes(q))
+    : emblems.slice(0, 24)
+  ) as { id: string; name?: string }[];
+  const filteredPatterns = (q
+    ? patterns.filter((p) => `${p.name || ""} ${p.id} ${p.group || ""}`.toLowerCase().includes(q))
+    : patterns
+  ) as { id: string; name?: string; group?: string }[];
+
   return (
-    <div className="w-[235px] bg-white border-r border-line/80 flex flex-col h-full select-none shrink-0">
-      {/* Aligned Column Header */}
+    <aside aria-label="Assets" className="w-[240px] bg-card border-r border-line flex flex-col h-full select-none shrink-0">
       <div className="h-11 px-4 border-b border-line flex items-center justify-between shrink-0">
-        <h3 className="text-xs font-bold text-ink tracking-tight">Assets</h3>
+        <h2 className="text-sm font-semibold text-ink">Assets</h2>
         {activeCategoryFilter && (
-          <button
-            type="button"
-            onClick={() => setActiveCategoryFilter(null)}
-            className="flex items-center gap-1 text-[10px] font-semibold text-brand bg-brand-soft px-2 py-0.5 rounded-md"
-          >
-            <span>{activeCategoryFilter}</span>
-            <X className="w-2.5 h-2.5" />
-          </button>
+          <Badge tone="brand" className="pr-1">
+            {activeCategoryFilter}
+            <button
+              type="button"
+              onClick={() => setActiveCategoryFilter(null)}
+              aria-label={`Clear ${activeCategoryFilter} filter`}
+              className="rounded-full p-0.5 hover:bg-brand/10 cursor-pointer"
+            >
+              <X aria-hidden />
+            </button>
+          </Badge>
         )}
       </div>
 
-      {/* Horizontal Sub-Tabs (Garments | Graphics | Logos | Patterns) */}
-      <div className="px-3 border-b border-line flex items-center justify-between shrink-0">
-        {[
-          { id: "garments", label: "Garments" },
-          { id: "graphics", label: "Graphics" },
-          { id: "logos", label: "Logos" },
-          { id: "patterns", label: "Patterns" },
-        ].map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`py-2 px-1 text-[11px] font-semibold transition border-b-2 ${
-                isActive
-                  ? "text-brand border-brand font-bold"
-                  : "text-muted hover:text-ink-2 border-transparent"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs
+        label="Asset type"
+        fill
+        className="px-3 shrink-0"
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { value: "garments", label: "Garments" },
+          { value: "graphics", label: "Graphics" },
+          { value: "logos", label: "Logos" },
+          { value: "patterns", label: "Fills" },
+        ]}
+      />
 
-      {/* Compact Search Bar */}
-      <div className="px-3 py-2 shrink-0">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={`Search ${activeTab}...`}
-            className="w-full bg-surface border border-line/80 rounded-lg pl-8 pr-2.5 py-1.5 text-[11px] text-ink placeholder-muted focus:outline-none focus:border-brand"
-          />
+      {activeTab !== "logos" && (
+        <div className="px-3 pt-3 shrink-0">
+          <div className="relative">
+            <Search className="size-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
+            <Input
+              size="sm"
+              aria-label={`Search ${activeTab}`}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Search ${activeTab === "patterns" ? "fills" : activeTab}…`}
+              className="pl-8"
+            />
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-3.5">
+      <div className="flex-1 overflow-y-auto p-3 space-y-4">
         {activeTab === "garments" && (
           <>
-            {/* Featured Action Card: Design from Scratch */}
+            {/* Start from a blank block */}
             <button
               type="button"
               onClick={() => onSelectGarment("custom-scratch")}
-              className={`w-full p-2.5 rounded-xl border text-left transition-all flex items-center justify-between group cursor-pointer ${
+              aria-pressed={isScratchSelected}
+              className={`w-full p-2.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                 isScratchSelected
-                  ? "border-brand bg-brand-strong text-white shadow-sm"
-                  : "border-dashed border-success/70 bg-brand-soft/60 hover:bg-brand-soft text-ink"
+                  ? "border-brand/40 bg-brand-soft"
+                  : "border-dashed border-line-strong hover:border-brand/50 hover:bg-surface"
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition ${
-                    isScratchSelected
-                      ? "bg-success text-brand-strong"
-                      : "bg-brand text-white"
-                  }`}
-                >
-                  <Scissors className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[11px] font-bold block truncate">
-                    Design from Scratch
-                  </span>
-                  <p
-                    className={`text-[9.5px] truncate ${
-                      isScratchSelected ? "text-emerald-200/90" : "text-muted"
-                    }`}
-                  >
-                    3-Step Shape, Cut & Join
-                  </p>
-                </div>
-              </div>
+              <span className="flex items-center gap-2.5 min-w-0">
+                <span className="size-8 rounded-lg bg-brand text-white flex items-center justify-center shrink-0">
+                  <Scissors className="size-4" aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-ink truncate">Start from scratch</span>
+                  <span className="block text-xs text-muted truncate">Shape, cut and join</span>
+                </span>
+              </span>
               <ChevronRight
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  isScratchSelected
-                    ? "text-emerald-300 rotate-90"
-                    : "text-brand"
-                } transition-transform`}
+                className={`size-4 text-brand shrink-0 transition-transform ${isScratchSelected ? "rotate-90" : ""}`}
+                aria-hidden
               />
             </button>
 
-            {/* Watch 24s Video Demo Button */}
             {onOpenDemo && (
-              <button
-                type="button"
-                onClick={onOpenDemo}
-                className="w-full py-1.5 px-2.5 rounded-lg bg-gray-900 hover:bg-gray-800 text-white flex items-center justify-center gap-1.5 text-[10.5px] font-bold transition shadow-2xs cursor-pointer"
-              >
-                <Play className="w-3 h-3 fill-success text-success" />
-                <span>Watch 24s Video Tutorial</span>
-              </button>
+              <Button variant="secondary" size="xs" className="w-full" onClick={onOpenDemo}>
+                <Play className="fill-current" aria-hidden /> Watch the 48-second tutorial
+              </Button>
             )}
 
-            {/* Simple 3-Step Guided Builder (1. Shape -> 2. Cut -> 3. Join) */}
+            {/* Guided builder: 1. Shape → 2. Cut → 3. Join */}
             {isScratchSelected && scratchConfig && (
-              <div className="p-2.5 rounded-xl border border-brand/20/90 bg-surface space-y-2.5">
-                {/* 3-Step Segmented Tabs */}
-                <div className="grid grid-cols-3 gap-1 bg-white p-0.5 rounded-lg border border-line">
-                  {[
-                    { id: "shape", label: "1. Shape" },
-                    { id: "cut", label: "2. Cut" },
-                    { id: "join", label: "3. Join" },
-                  ].map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => {
-                        setScratchStep(st.id as any);
-                        if (st.id === "cut" && onActivateCanvasTool) {
-                          onActivateCanvasTool("cut");
-                        } else if (st.id === "join" && onActivateCanvasTool) {
-                          onActivateCanvasTool("join");
-                        }
-                      }}
-                      className={`py-1.5 rounded-md text-[10px] font-bold transition ${
-                        scratchStep === st.id
-                          ? "bg-brand text-white shadow-2xs"
-                          : "text-muted hover:text-ink"
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
+              <div className="p-2.5 rounded-xl border border-line bg-surface space-y-3">
+                <SegmentedControl
+                  label="Build step"
+                  size="sm"
+                  className="w-full [&>button]:flex-1"
+                  value={scratchStep}
+                  onChange={(step) => {
+                    setScratchStep(step);
+                    if (step === "cut" || step === "join") onActivateCanvasTool?.(step);
+                  }}
+                  options={[
+                    { value: "shape", label: "1. Shape" },
+                    { value: "cut", label: "2. Cut" },
+                    { value: "join", label: "3. Join" },
+                  ]}
+                />
 
-                {/* STEP 1: SHAPE (Neckline, Sleeves, Fit) */}
                 {scratchStep === "shape" && (
-                  <div className="space-y-2.5">
-                    {/* Neckline */}
-                    <div>
-                      <span className="text-[9.5px] font-bold text-ink-2 block mb-1">
-                        Neckline
-                      </span>
-                      <div className="grid grid-cols-3 gap-1">
-                        {[
-                          { id: "crew", label: "Crew" },
-                          { id: "v", label: "V-Neck" },
-                          { id: "scoop", label: "Scoop" },
-                          { id: "square", label: "Square" },
-                          { id: "stand", label: "Collar" },
-                          { id: "hood", label: "Hoodie" },
-                        ].map((n) => (
-                          <button
-                            key={n.id}
-                            type="button"
-                            onClick={() =>
-                              updateScratch({
-                                neckType: n.id as ScratchConfig["neckType"],
-                                parts: {
-                                  ...scratchConfig.parts,
-                                  hood: n.id === "hood",
-                                },
-                              })
-                            }
-                            className={`py-1 px-1 rounded-md text-[10px] font-semibold border transition ${
-                              scratchConfig.neckType === n.id
-                                ? "bg-brand text-white border-brand font-bold"
-                                : "bg-white text-ink-2 border-line hover:border-line-strong"
-                            }`}
-                          >
-                            {n.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                  <div className="space-y-3">
+                    <ChoiceGroup label="Neckline" columns={3}>
+                      {[
+                        { id: "crew", label: "Crew" },
+                        { id: "v", label: "V-neck" },
+                        { id: "scoop", label: "Scoop" },
+                        { id: "square", label: "Square" },
+                        { id: "stand", label: "Collar" },
+                        { id: "hood", label: "Hood" },
+                      ].map((n) => (
+                        <Button
+                          key={n.id}
+                          variant="secondary"
+                          size="xs"
+                          pressed={scratchConfig.neckType === n.id}
+                          onClick={() =>
+                            updateScratch({
+                              neckType: n.id as ScratchConfig["neckType"],
+                              parts: { ...scratchConfig.parts, hood: n.id === "hood" },
+                            })
+                          }
+                        >
+                          {n.label}
+                        </Button>
+                      ))}
+                    </ChoiceGroup>
 
-                    {/* Sleeves */}
-                    <div>
-                      <span className="text-[9.5px] font-bold text-ink-2 block mb-1">
-                        Sleeves
-                      </span>
-                      <div className="grid grid-cols-3 gap-1">
-                        {[
-                          { id: "sleeveless", label: "Tank" },
-                          { id: "short", label: "Short" },
-                          { id: "long", label: "Long" },
-                        ].map((s) => (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={() =>
-                              updateScratch({
-                                sleeveType: s.id as ScratchConfig["sleeveType"],
-                              })
-                            }
-                            className={`py-1 px-1 rounded-md text-[10px] font-semibold border transition ${
-                              scratchConfig.sleeveType === s.id
-                                ? "bg-brand text-white border-brand font-bold"
-                                : "bg-white text-ink-2 border-line hover:border-line-strong"
-                            }`}
-                          >
-                            {s.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <ChoiceGroup label="Sleeves" columns={3}>
+                      {[
+                        { id: "sleeveless", label: "None" },
+                        { id: "short", label: "Short" },
+                        { id: "long", label: "Long" },
+                      ].map((s) => (
+                        <Button
+                          key={s.id}
+                          variant="secondary"
+                          size="xs"
+                          pressed={scratchConfig.sleeveType === s.id}
+                          onClick={() => updateScratch({ sleeveType: s.id as ScratchConfig["sleeveType"] })}
+                        >
+                          {s.label}
+                        </Button>
+                      ))}
+                    </ChoiceGroup>
 
-                    {/* Friendly Fit & Length */}
-                    <div>
-                      <span className="text-[9.5px] font-bold text-ink-2 block mb-1">
-                        Fit & Length
-                      </span>
-                      <div className="grid grid-cols-2 gap-1">
-                        {[
-                          { id: "cropped", label: "Cropped" },
-                          { id: "fitted", label: "Tailored Fit" },
-                          { id: "regular", label: "Regular Fit" },
-                          { id: "oversized", label: "Oversized" },
-                          { id: "dress", label: "A-Line Dress" },
-                        ].map((f) => (
-                          <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => applyFriendlyFit(f.id as any)}
-                            className={`py-1 px-1.5 rounded-md text-[10px] font-semibold border transition ${
-                              currentFitId === f.id
-                                ? "bg-brand text-white border-brand font-bold"
-                                : "bg-white text-ink-2 border-line hover:border-line-strong"
-                            }`}
-                          >
-                            {f.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <ChoiceGroup label="Fit and length" columns={2}>
+                      {[
+                        { id: "cropped", label: "Cropped" },
+                        { id: "fitted", label: "Fitted" },
+                        { id: "regular", label: "Regular" },
+                        { id: "oversized", label: "Oversized" },
+                        { id: "dress", label: "A-line dress" },
+                      ].map((f) => (
+                        <Button
+                          key={f.id}
+                          variant="secondary"
+                          size="xs"
+                          pressed={currentFitId === f.id}
+                          onClick={() => applyFriendlyFit(f.id as Parameters<typeof applyFriendlyFit>[0])}
+                        >
+                          {f.label}
+                        </Button>
+                      ))}
+                    </ChoiceGroup>
                   </div>
                 )}
 
-                {/* STEP 2: CUT & DRAW PANELS */}
                 {scratchStep === "cut" && (
-                  <div className="space-y-2.5">
-                    <p className="text-[10px] text-muted leading-snug">
-                      Pick a cut style below or drag across the clothes to slice into colorable panels:
-                    </p>
-
-                    <div className="grid grid-cols-2 gap-1">
+                  <div className="space-y-3">
+                    <p className="text-xs text-ink-2">Pick a cut, or drag across the garment to slice it into panels you can colour.</p>
+                    <ChoiceGroup label="Cut style" columns={2}>
                       {[
-                        { id: "none", label: "Solid (No Cut)" },
-                        { id: "center-split", label: "Left / Right Split" },
-                        { id: "colorblock-h", label: "Top / Bottom Cut" },
-                        { id: "chevron-v", label: "V-Chest Cut" },
-                        { id: "diagonal-sash", label: "Diagonal Cut" },
-                        { id: "princess", label: "3-Panel Tailor" },
-                      ].map((c) => {
-                        const active =
-                          (scratchConfig.cutSplitMode || "none") === c.id;
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() =>
-                              updateScratch({
-                                cutSplitMode: c.id as ScratchConfig["cutSplitMode"],
-                              })
-                            }
-                            className={`py-1.5 px-1.5 rounded-md text-[10px] font-semibold border transition truncate ${
-                              active
-                                ? "bg-brand text-white border-brand font-bold"
-                                : "bg-white text-ink-2 border-line hover:border-line-strong"
-                            }`}
-                          >
-                            {c.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                        { id: "none", label: "No cut" },
+                        { id: "center-split", label: "Left / right" },
+                        { id: "colorblock-h", label: "Top / bottom" },
+                        { id: "chevron-v", label: "V across chest" },
+                        { id: "diagonal-sash", label: "Diagonal" },
+                        { id: "princess", label: "3 panels" },
+                      ].map((c) => (
+                        <Button
+                          key={c.id}
+                          variant="secondary"
+                          size="xs"
+                          className="truncate"
+                          pressed={(scratchConfig.cutSplitMode || "none") === c.id}
+                          onClick={() => updateScratch({ cutSplitMode: c.id as ScratchConfig["cutSplitMode"] })}
+                        >
+                          {c.label}
+                        </Button>
+                      ))}
+                    </ChoiceGroup>
 
-                    <div className="flex gap-1 pt-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onActivateCanvasTool && onActivateCanvasTool("cut")
-                        }
-                        className="flex-1 py-1.5 px-2 rounded-lg bg-danger-soft hover:bg-red-100 border border-danger/30 text-danger flex items-center justify-center gap-1 text-[10px] font-bold transition"
-                      >
-                        <Scissors className="w-3 h-3" />
-                        <span>Knife Cut</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onActivateCanvasTool && onActivateCanvasTool("draw")
-                        }
-                        className="flex-1 py-1.5 px-2 rounded-lg bg-brand-soft hover:bg-brand-soft-hover border border-brand/20 text-brand flex items-center justify-center gap-1 text-[10px] font-bold transition"
-                      >
-                        <PenTool className="w-3 h-3" />
-                        <span>Draw Panel</span>
-                      </button>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <Button variant="secondary" size="xs" onClick={() => onActivateCanvasTool?.("cut")}>
+                        <Scissors aria-hidden /> Knife cut
+                      </Button>
+                      <Button variant="secondary" size="xs" onClick={() => onActivateCanvasTool?.("draw")}>
+                        <PenTool aria-hidden /> Draw panel
+                      </Button>
                     </div>
 
                     {(scratchConfig.customCuts?.length || 0) > 0 && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="w-full text-danger hover:text-danger"
                         onClick={() => updateScratch({ customCuts: [] })}
-                        className="w-full py-1 text-[9.5px] font-semibold text-danger hover:underline flex items-center justify-center gap-1"
                       >
-                        <RotateCcw className="w-2.5 h-2.5" />
-                        <span>Reset Custom Knife Cuts</span>
-                      </button>
+                        <RotateCcw aria-hidden /> Remove my knife cuts
+                      </Button>
                     )}
                   </div>
                 )}
 
-                {/* STEP 3: JOIN & DETAILS */}
                 {scratchStep === "join" && (
-                  <div className="space-y-2.5">
-                    <p className="text-[10px] text-muted leading-snug">
-                      Inspect separated pattern pieces with sewing threads or join them into a finished garment:
-                    </p>
+                  <div className="space-y-3">
+                    <p className="text-xs text-ink-2">Pull the pieces apart to inspect the seams, or sew them back into one garment.</p>
+                    <SegmentedControl
+                      label="Piece layout"
+                      size="sm"
+                      className="w-full [&>button]:flex-1"
+                      value={isSeparated ? "separate" : "joined"}
+                      onChange={(v) =>
+                        v === "separate"
+                          ? updateScratch({ baseMode: "exploded", explodeAmount: 85 })
+                          : handleJoinAllPieces()
+                      }
+                      options={[
+                        { value: "separate", label: "Separate", icon: Scissors },
+                        { value: "joined", label: "Sewn", icon: Check },
+                      ]}
+                    />
 
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateScratch({
-                            baseMode: "exploded",
-                            explodeAmount: 85,
-                          })
-                        }
-                        className={`py-2 px-2 rounded-lg border text-[10px] font-bold flex flex-col items-center gap-1 transition ${
-                          isSeparated
-                            ? "bg-info text-white border-info"
-                            : "bg-white text-ink-2 border-line hover:border-line-strong"
-                        }`}
-                      >
-                        <Scissors className="w-3.5 h-3.5" />
-                        <span>Separate Pieces</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleJoinAllPieces}
-                        className={`py-2 px-2 rounded-lg border text-[10px] font-bold flex flex-col items-center gap-1 transition ${
-                          !isSeparated
-                            ? "bg-brand text-white border-brand"
-                            : "bg-white text-ink-2 border-line hover:border-brand"
-                        }`}
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Join & Sew All</span>
-                      </button>
-                    </div>
-
-                    {/* Add-on Garment Details */}
-                    <div>
-                      <span className="text-[9.5px] font-bold text-ink-2 block mb-1">
-                        Garment Details
-                      </span>
-                      <div className="grid grid-cols-2 gap-1">
-                        {[
-                          { key: "sidePanel", label: "Side Panels" },
-                          { key: "zipper", label: "Center Zipper" },
-                          { key: "pocket", label: "Front Pocket" },
-                          { key: "placket", label: "Buttons" },
-                        ].map((part) => {
-                          const active =
-                            scratchConfig.parts[
-                              part.key as keyof ScratchConfig["parts"]
-                            ];
-                          return (
-                            <button
-                              key={part.key}
-                              type="button"
-                              onClick={() =>
-                                toggleScratchPart(
-                                  part.key as keyof ScratchConfig["parts"]
-                                )
-                              }
-                              className={`py-1 px-2 rounded-md text-[10px] font-semibold border transition flex items-center justify-between ${
-                                active
-                                  ? "bg-brand-soft border-brand text-brand font-bold"
-                                  : "bg-white border-line text-ink-2"
-                              }`}
-                            >
-                              <span>{part.label}</span>
-                              {active && <Check className="w-2.5 h-2.5" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <ChoiceGroup label="Details" columns={2}>
+                      {[
+                        { key: "sidePanel", label: "Side panels" },
+                        { key: "zipper", label: "Zip" },
+                        { key: "pocket", label: "Pocket" },
+                        { key: "placket", label: "Buttons" },
+                      ].map((part) => {
+                        const key = part.key as keyof ScratchConfig["parts"];
+                        return (
+                          <Button
+                            key={part.key}
+                            variant="secondary"
+                            size="xs"
+                            pressed={scratchConfig.parts[key]}
+                            onClick={() => toggleScratchPart(key)}
+                          >
+                            {part.label}
+                          </Button>
+                        );
+                      })}
+                    </ChoiceGroup>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Pre-Built Templates Header */}
-            <div className="flex items-center justify-between px-0.5">
-              <span className="text-[10px] font-bold text-muted uppercase tracking-wider">
-                Ready-Made Templates
-              </span>
-            </div>
-
-            {/* 3x3 Garment Grid matching mockup */}
-            <div className="grid grid-cols-3 gap-2">
-              {displayedGarments.map((item: any) => {
-                const isSelected = selectedGarmentId === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectGarment(item.id)}
-                    className={`p-1.5 rounded-xl border text-center cursor-pointer transition-all flex flex-col items-center ${
-                      isSelected
-                        ? "border-brand bg-brand-soft/60 ring-1 ring-brand"
-                        : "border-line/70 bg-surface/60 hover:border-line-strong hover:bg-white"
-                    }`}
-                  >
-                    <div className="w-full h-12 flex items-center justify-center p-0.5 mb-1 overflow-hidden pointer-events-none">
-                      {renderGarmentThumbnail(item, isSelected)}
-                    </div>
-                    <span
-                      className={`text-[10px] font-semibold truncate w-full leading-tight ${
-                        isSelected ? "text-brand font-bold" : "text-ink-2"
-                      }`}
-                    >
-                      {item.displayName || item.name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Clean Categories List matching mockup */}
-            <div className="pt-2 border-t border-line">
-              <p className="text-[11px] font-bold text-ink mb-1.5 px-1">
-                Categories
-              </p>
-              <div className="space-y-0.5">
-                {CATEGORY_ROWS.map((cat) => {
-                  const Icon = cat.icon;
-                  const isActive = activeCategoryFilter === cat.id;
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-ink">Templates</h3>
+              <div className="grid grid-cols-3 gap-2">
+                {displayedGarments.map((item) => {
+                  const isSelected = selectedGarmentId === item.id;
                   return (
                     <button
-                      key={cat.id}
+                      key={item.id}
                       type="button"
-                      onClick={() =>
-                        setActiveCategoryFilter(isActive ? null : cat.id)
-                      }
-                      className={`w-full flex items-center justify-between py-1.5 px-2 rounded-lg text-[11px] font-medium transition ${
-                        isActive
-                          ? "bg-brand-soft text-brand font-bold"
-                          : "text-ink-2 hover:bg-surface hover:text-ink"
+                      onClick={() => onSelectGarment(item.id)}
+                      aria-pressed={isSelected}
+                      className={`p-1.5 rounded-lg border text-center cursor-pointer transition-colors flex flex-col items-center ${
+                        isSelected
+                          ? "border-brand bg-brand-soft"
+                          : "border-line bg-surface hover:border-line-strong hover:bg-card"
                       }`}
                     >
-                      <div className="flex items-center gap-2">
-                        <Icon
-                          className={`w-3.5 h-3.5 ${
-                            isActive ? "text-brand" : "text-muted"
-                          }`}
-                        />
-                        <span>{cat.label}</span>
-                      </div>
-                      <ChevronRight className="w-3.5 h-3.5 text-muted" />
+                      <span className="w-full h-12 flex items-center justify-center p-0.5 mb-1 overflow-hidden pointer-events-none" aria-hidden>
+                        {renderGarmentThumbnail(item, isSelected)}
+                      </span>
+                      <span className={`text-xs truncate w-full leading-tight ${isSelected ? "text-brand font-medium" : "text-ink-2"}`}>
+                        {item.displayName || item.name}
+                      </span>
                     </button>
                   );
                 })}
               </div>
+              {displayedGarments.length === 0 && (
+                <p className="text-xs text-muted text-center py-4">No garments match.</p>
+              )}
+            </div>
+
+            <div className="space-y-1 pt-3 border-t border-line">
+              <h3 className="text-xs font-semibold text-ink mb-1">Categories</h3>
+              {CATEGORY_ROWS.map((cat) => {
+                const Icon = cat.icon;
+                const isActive = activeCategoryFilter === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setActiveCategoryFilter(isActive ? null : cat.id)}
+                    className={`w-full flex items-center justify-between py-1.5 px-2 rounded-md text-xs transition-colors cursor-pointer ${
+                      isActive ? "bg-brand-soft text-brand font-medium" : "text-ink-2 hover:bg-surface hover:text-ink"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon className={`size-3.5 ${isActive ? "text-brand" : "text-muted"}`} aria-hidden />
+                      {cat.label}
+                    </span>
+                    <ChevronRight className="size-3.5 text-muted" aria-hidden />
+                  </button>
+                );
+              })}
             </div>
           </>
         )}
 
-        {/* Graphics Tab */}
         {activeTab === "graphics" && (
           <div className="grid grid-cols-3 gap-2">
-            {emblems.slice(0, 24).map((art: any) => (
+            {filteredEmblems.map((art) => (
               <button
                 key={art.id}
                 type="button"
                 onClick={() => onAddEmblem(art.id)}
-                title={`Add ${art.name}`}
-                className="p-2 rounded-xl border border-line/80 bg-surface hover:border-brand hover:bg-brand-soft transition flex flex-col items-center justify-center text-center group"
+                title={`Add ${art.name || art.id}`}
+                className="p-2 rounded-lg border border-line bg-surface hover:border-brand/50 hover:bg-brand-soft transition-colors flex flex-col items-center justify-center text-center cursor-pointer"
               >
-                <Sparkles className="w-5 h-5 text-brand group-hover:scale-110 transition-transform" />
-                <span className="text-[9px] font-medium text-ink-2 truncate w-full mt-1">
-                  {art.name || art.id}
-                </span>
+                <Sparkles className="size-5 text-brand" aria-hidden />
+                <span className="text-xs text-ink-2 truncate w-full mt-1">{art.name || art.id}</span>
               </button>
             ))}
+            {filteredEmblems.length === 0 && (
+              <p className="col-span-3 text-xs text-muted text-center py-4">No graphics match.</p>
+            )}
           </div>
         )}
 
-        {/* Logos Upload Tab */}
         {activeTab === "logos" && (
-          <div className="p-4 border border-dashed border-line-strong rounded-xl text-center hover:border-brand transition bg-surface">
-            <Upload className="w-5 h-5 text-muted mx-auto mb-1.5" />
-            <p className="text-[11px] font-bold text-ink">Upload Artwork</p>
-            <p className="text-[10px] text-muted mb-2.5">SVG, PNG, JPG</p>
-            <label className="inline-block bg-brand hover:bg-brand-hover text-white text-[11px] font-semibold px-3 py-1.5 rounded-lg cursor-pointer transition">
-              Browse Files
+          <div className="p-5 border border-dashed border-line-strong rounded-xl text-center bg-surface">
+            <Upload className="size-5 text-muted mx-auto mb-2" aria-hidden />
+            <p className="text-sm font-medium text-ink">Upload your logo or artwork</p>
+            <p className="text-xs text-muted mb-3">SVG, PNG or JPG</p>
+            <label className={buttonClasses({ size: "xs" })}>
+              Choose file
               <input
                 type="file"
                 accept="image/*"
                 onChange={(e) => {
-                  if (e.target.files?.[0] && onUploadImage) {
-                    onUploadImage(e.target.files[0]);
-                  }
+                  if (e.target.files?.[0] && onUploadImage) onUploadImage(e.target.files[0]);
                 }}
-                className="hidden"
+                className="sr-only"
               />
             </label>
           </div>
         )}
 
-        {/* Patterns Tab */}
         {activeTab === "patterns" && (
           <div className="grid grid-cols-2 gap-1.5">
-            {patterns.map((pat: any) => {
+            {filteredPatterns.map((pat) => {
               const isSelected = selectedPatternId === pat.id;
               return (
                 <button
                   key={pat.id}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => onSelectPattern(pat.id)}
-                  className={`p-2 rounded-lg border text-left transition ${
-                    isSelected
-                      ? "border-brand bg-brand-soft text-brand font-bold"
-                      : "border-line/80 bg-surface hover:bg-white text-ink-2"
+                  className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                    isSelected ? "border-brand bg-brand-soft" : "border-line bg-surface hover:bg-card"
                   }`}
                 >
-                  <p className="text-[11px] font-semibold capitalize truncate">
+                  <span className={`block text-xs capitalize truncate ${isSelected ? "text-brand font-medium" : "text-ink"}`}>
                     {pat.name || pat.id}
-                  </p>
-                  <p className="text-[9px] text-muted capitalize">
-                    {pat.group || "Pattern"}
-                  </p>
+                  </span>
+                  <span className="block text-xs text-muted capitalize">{pat.group || "Fill"}</span>
                 </button>
               );
             })}
+            {filteredPatterns.length === 0 && (
+              <p className="col-span-2 text-xs text-muted text-center py-4">No fills match.</p>
+            )}
           </div>
         )}
       </div>
+    </aside>
+  );
+}
+
+/** Labelled grid of mutually exclusive or toggle buttons. */
+function ChoiceGroup({ label, columns, children }: { label: string; columns: 2 | 3; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="space-y-1.5">
+      <p className="text-xs font-medium text-ink-2">{label}</p>
+      <div className={`grid gap-1 ${columns === 3 ? "grid-cols-3" : "grid-cols-2"}`}>{children}</div>
     </div>
   );
 }

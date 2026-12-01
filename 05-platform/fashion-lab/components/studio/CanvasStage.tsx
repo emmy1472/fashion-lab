@@ -1,6 +1,12 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Swatch } from "@/components/ui/swatch";
+import { Tabs } from "@/components/ui/tabs";
 import {
   Scissors,
   FlipHorizontal,
@@ -1351,335 +1357,261 @@ export function CanvasStage({
   })();
 
   return (
-    <div className="flex-1 min-w-[360px] bg-white flex flex-col h-full relative overflow-hidden select-none border-r border-line/80">
-      {/* Row 1: Aligned Column Header with 2D Design / 3D Preview Tabs */}
-      <div className="h-11 px-5 border-b border-line flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-6 h-full">
-          <button
-            type="button"
-            onClick={() => onToggle3DPreview && onToggle3DPreview(false)}
-            className={`h-full flex items-center text-xs font-bold border-b-2 transition ${
-              !is3DPreviewActive
-                ? "text-brand border-brand"
-                : "text-muted hover:text-ink-2 border-transparent"
-            }`}
-          >
-            2D Design
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggle3DPreview && onToggle3DPreview(true)}
-            className={`h-full flex items-center text-xs font-semibold border-b-2 transition ${
-              is3DPreviewActive
-                ? "text-brand border-brand font-bold"
-                : "text-muted hover:text-ink-2 border-transparent"
-            }`}
-          >
-            3D Preview
-          </button>
-        </div>
-
-        {/* Live Active Part Indicator Pill */}
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-muted bg-surface px-2.5 py-1 rounded-lg border border-line/70">
-          <span className="w-1.5 h-1.5 rounded-full bg-success" />
-          <span className="truncate max-w-[200px]">
-            {statusFeedback || `Selected: ${activeZoneLabel}`}
-          </span>
-        </div>
+    <div className="@container flex-1 min-w-[360px] bg-card flex flex-col h-full relative overflow-hidden select-none border-r border-line">
+      {/* Column header: 2D / 3D + live status */}
+      <div className="h-11 px-4 border-b border-line flex items-end justify-between gap-3 shrink-0">
+        <Tabs
+          label="Canvas view"
+          className="border-b-0"
+          value={is3DPreviewActive ? "3d" : "2d"}
+          onChange={(v) => onToggle3DPreview?.(v === "3d")}
+          options={[
+            { value: "2d", label: "2D design" },
+            { value: "3d", label: "3D preview" },
+          ]}
+        />
+        <p role="status" aria-live="polite" className="mb-2.5 text-xs text-muted truncate max-w-[240px]">
+          {statusFeedback || <>Selected: <span className="text-ink-2">{activeZoneLabel}</span></>}
+        </p>
       </div>
 
-      {/* Row 2: Simple, Labeled 6-Mode CorelDRAW Toolbar (Select | Hand | Nodes | Draw | Cut | Join) */}
-      <div className="px-4 py-2 border-b border-line flex items-center justify-between bg-surface shrink-0 relative z-20">
-        {/* Left: 6 Clear Labeled Tools */}
-        <div className="flex items-center gap-1 bg-white border border-line/80 rounded-xl p-1 shadow-2xs">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTool("move");
-              flashFeedback("Click any piece or shape to color & resize it");
-            }}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
-              isSelectMode
-                ? "bg-brand text-white font-bold shadow-2xs"
-                : "text-ink-2 hover:bg-surface hover:text-ink"
-            }`}
-          >
-            <MousePointer className="w-3.5 h-3.5" />
-            <span>Select</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTool("pan");
-              flashFeedback(
-                "Hand Tool: Drag anywhere to move up, down, left & right as you zoom"
-              );
-            }}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
-              activeTool === "pan" || isSpacePanning
-                ? "bg-brand text-white font-bold shadow-2xs"
-                : "text-ink-2 hover:bg-surface hover:text-ink"
-            }`}
-            title="Hand Pan Tool (Or hold Spacebar) — Drag to move up & down through the zoomed workspace"
-          >
-            <Hand className="w-3.5 h-3.5" />
-            <span>Hand</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTool("nodes");
-              const firstPath = layers.find(
-                (l) => l.kind === "path" && Array.isArray(l.nodes) && l.visible !== false
-              );
-              if (firstPath && (!activeLayer || activeLayer.kind !== "path")) {
-                setSelectionTarget("layer");
-                onSelectLayer?.(firstPath.id);
-              }
-              flashFeedback(
-                "CorelDRAW Shape Tool: Drag ■ Anchor Nodes, ● Curve Handles, or ◆ Human Fit Points"
-              );
-            }}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
-              activeTool === "nodes"
-                ? "bg-brand text-white font-bold shadow-2xs"
-                : "text-ink-2 hover:bg-surface hover:text-ink"
-            }`}
-            title="CorelDRAW Shape Tool (Node & Curve Editor + Human Pattern Fit Nodes)"
-          >
-            <Spline className="w-3.5 h-3.5" />
-            <span>Nodes</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTool("draw");
-              flashFeedback(
-                "Draw shapes on the Human Pattern Guide or insert a 1-Click Clothing Shape"
-              );
-            }}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
-              activeTool === "draw"
-                ? "bg-brand text-white font-bold shadow-2xs"
-                : "text-ink-2 hover:bg-surface hover:text-ink"
-            }`}
-          >
-            <PenTool className="w-3.5 h-3.5" />
-            <span>Draw</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTool("cut");
-              flashFeedback("Drag a line across the garment to slice it into panels");
-            }}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
-              activeTool === "cut"
-                ? "bg-brand text-white font-bold shadow-2xs"
-                : "text-ink-2 hover:bg-surface hover:text-ink"
-            }`}
-          >
-            <Scissors className="w-3.5 h-3.5" />
-            <span>Cut</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTool("join");
-              flashFeedback("Separate cut pieces or sew & join them together");
-            }}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
-              activeTool === "join"
-                ? "bg-brand text-white font-bold shadow-2xs"
-                : "text-ink-2 hover:bg-surface hover:text-ink"
-            }`}
-          >
-            <Link2 className="w-3.5 h-3.5" />
-            <span>Join</span>
-          </button>
+      {/* Tool bar */}
+      <div className="px-3 py-1.5 border-b border-line flex items-center justify-between gap-2 bg-surface shrink-0 relative z-20">
+        <div role="toolbar" aria-label="Canvas tools" className="flex items-center gap-0.5 bg-card border border-line rounded-lg p-0.5">
+          {[
+            {
+              id: "select",
+              label: "Select",
+              icon: MousePointer,
+              active: isSelectMode,
+              title: "Select a piece or shape to colour and resize it",
+              onSelect: () => {
+                setActiveTool("move");
+                flashFeedback("Click any piece or shape to colour and resize it");
+              },
+            },
+            {
+              id: "pan",
+              label: "Hand",
+              icon: Hand,
+              active: activeTool === "pan" || isSpacePanning,
+              title: "Pan the canvas (or hold Space)",
+              onSelect: () => {
+                setActiveTool("pan");
+                flashFeedback("Drag to move around the zoomed canvas");
+              },
+            },
+            {
+              id: "nodes",
+              label: "Nodes",
+              icon: Spline,
+              active: activeTool === "nodes",
+              title: "Edit points and curves of a shape",
+              onSelect: () => {
+                setActiveTool("nodes");
+                const firstPath = layers.find(
+                  (l) => l.kind === "path" && Array.isArray(l.nodes) && l.visible !== false
+                );
+                if (firstPath && (!activeLayer || activeLayer.kind !== "path")) {
+                  setSelectionTarget("layer");
+                  onSelectLayer?.(firstPath.id);
+                }
+                flashFeedback("Drag ■ points, ● curve handles or ◆ fit points");
+              },
+            },
+            {
+              id: "draw",
+              label: "Draw",
+              icon: PenTool,
+              active: activeTool === "draw",
+              title: "Draw a shape or add a ready-made panel",
+              onSelect: () => {
+                setActiveTool("draw");
+                flashFeedback("Draw a shape, or add a ready-made panel from the bar below");
+              },
+            },
+            {
+              id: "cut",
+              label: "Cut",
+              icon: Scissors,
+              active: activeTool === "cut",
+              title: "Slice the garment into panels",
+              onSelect: () => {
+                setActiveTool("cut");
+                flashFeedback("Drag a line across the garment to slice it into panels");
+              },
+            },
+            {
+              id: "join",
+              label: "Join",
+              icon: Link2,
+              active: activeTool === "join",
+              title: "Separate or sew pieces together",
+              onSelect: () => {
+                setActiveTool("join");
+                flashFeedback("Separate cut pieces, or sew them back together");
+              },
+            },
+          ].map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <Button
+                key={tool.id}
+                variant="ghost"
+                size="xs"
+                aria-pressed={tool.active}
+                aria-label={tool.label}
+                title={tool.title}
+                onClick={tool.onSelect}
+                className={tool.active ? "bg-brand text-white hover:bg-brand-hover hover:text-white" : undefined}
+              >
+                <Icon aria-hidden />
+                <span className="hidden @[660px]:inline">{tool.label}</span>
+              </Button>
+            );
+          })}
         </div>
 
-        {/* Right: Flip, Grid, Layers & Undo/Redo */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={handleFlipActiveLayer}
-            title="Flip Selected Layer"
-            className="p-1.5 rounded-lg border border-line/80 bg-white text-ink-2 hover:text-ink transition"
-          >
-            <FlipHorizontal className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
+        <div className="flex items-center gap-0.5">
+          <Button variant="ghost" size="icon-sm" onClick={handleFlipActiveLayer} aria-label="Flip selected layer" title="Flip selected layer">
+            <FlipHorizontal aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            pressed={showGrid}
             onClick={() => {
               setShowGrid((g) => !g);
-              if (onTogglePrintGuides) onTogglePrintGuides();
+              onTogglePrintGuides?.();
             }}
-            title="Toggle Grid"
-            className={`p-1.5 rounded-lg border transition ${
-              showGrid
-                ? "border-brand/30 bg-brand-soft text-brand"
-                : "border-line/80 bg-white text-ink-2"
-            }`}
+            aria-label="Grid"
+            title="Show grid"
           >
-            <Grid className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
+            <Grid aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            pressed={showLayersPopover}
+            aria-expanded={showLayersPopover}
             onClick={() => setShowLayersPopover((v) => !v)}
+            aria-label="Layers"
             title="Layers"
-            className={`p-1.5 rounded-lg border transition ${
-              showLayersPopover
-                ? "border-brand bg-brand text-white"
-                : "border-line/80 bg-white text-ink-2"
-            }`}
           >
-            <Layers className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onUndo}
-            disabled={!canUndo}
-            title="Undo (Ctrl+Z)"
-            className="p-1.5 rounded-lg border border-line/80 bg-white text-ink-2 hover:text-ink disabled:opacity-30 transition"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onRedo}
-            disabled={!canRedo}
-            title="Redo (Ctrl+Y)"
-            className="p-1.5 rounded-lg border border-line/80 bg-white text-ink-2 hover:text-ink disabled:opacity-30 transition"
-          >
-            <Redo2 className="w-3.5 h-3.5" />
-          </button>
+            <Layers aria-hidden />
+          </Button>
+          <span className="w-px h-4 bg-line mx-1" aria-hidden />
+          <Button variant="ghost" size="icon-sm" onClick={onUndo} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)">
+            <Undo2 aria-hidden />
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={onRedo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Y)">
+            <Redo2 aria-hidden />
+          </Button>
         </div>
 
-        {/* Floating Canvas Layers Manager Popover */}
         {showLayersPopover && (
-          <div className="absolute right-4 top-12 w-64 bg-white rounded-xl border border-line shadow-xl p-3 z-40 space-y-2.5">
-            <div className="flex items-center justify-between border-b border-line pb-2">
-              <span className="text-xs font-bold text-ink">
-                Layers ({activeView})
-              </span>
+          <div
+            role="dialog"
+            aria-label={`Layers (${activeView})`}
+            className="absolute right-3 top-11 w-72 bg-card rounded-xl border border-line shadow-lg p-3 z-40 space-y-2"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-line">
+              <h3 className="text-xs font-semibold text-ink">
+                Layers <span className="font-normal text-muted capitalize">· {activeView}</span>
+              </h3>
               <div className="flex items-center gap-1">
                 {onAddQuickText && (
-                  <button
-                    type="button"
-                    onClick={onAddQuickText}
-                    className="text-[10px] font-bold bg-brand-soft text-brand px-2 py-0.5 rounded-md hover:bg-brand-soft-hover transition"
-                  >
+                  <Button variant="secondary" size="xs" onClick={onAddQuickText}>
                     + Text
-                  </button>
+                  </Button>
                 )}
                 {onAddQuickEmblem && (
-                  <button
-                    type="button"
-                    onClick={onAddQuickEmblem}
-                    className="text-[10px] font-bold bg-brand-soft text-brand px-2 py-0.5 rounded-md hover:bg-brand-soft-hover transition"
-                  >
+                  <Button variant="secondary" size="xs" onClick={onAddQuickEmblem}>
                     + Logo
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
 
-            <div className="space-y-1 max-h-48 overflow-y-auto">
-              {layers.map((layer) => {
-                const isSel = layer.id === activeLayer?.id;
-                return (
-                  <div
-                    key={layer.id}
-                    onClick={() => {
-                      setSelectionTarget("layer");
-                      if (onSelectLayer) onSelectLayer(layer.id);
-                    }}
-                    className={`flex items-center justify-between p-1.5 rounded-lg text-[11px] cursor-pointer transition ${
-                      isSel
-                        ? "bg-brand-soft text-brand font-bold border border-brand/20"
-                        : "hover:bg-surface text-ink-2"
-                    }`}
-                  >
-                    <span className="truncate max-w-[110px]">
-                      {layer.name || layer.text || "Layer"}
-                    </span>
-                    <div
-                      className="flex items-center gap-1"
-                      onClick={(e) => e.stopPropagation()}
+            {layers.length === 0 ? (
+              <p className="text-xs text-muted py-2">No layers on this side yet.</p>
+            ) : (
+              <ul className="space-y-0.5 max-h-56 overflow-y-auto">
+                {layers.map((layer) => {
+                  const isSel = layer.id === activeLayer?.id;
+                  const name = layer.name || layer.text || "Layer";
+                  return (
+                    <li
+                      key={layer.id}
+                      className={`flex items-center justify-between gap-1 pl-2 rounded-md text-xs ${
+                        isSel ? "bg-brand-soft text-brand font-medium" : "text-ink-2 hover:bg-surface"
+                      }`}
                     >
-                      {onReorderLayer && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onReorderLayer(layer.id, "up")}
-                            className="p-0.5 text-muted hover:text-ink-2"
+                      <button
+                        type="button"
+                        aria-pressed={isSel}
+                        onClick={() => {
+                          setSelectionTarget("layer");
+                          onSelectLayer?.(layer.id);
+                        }}
+                        className="flex-1 min-w-0 py-1.5 text-left truncate cursor-pointer"
+                      >
+                        {name}
+                      </button>
+                      <span className="flex items-center shrink-0">
+                        {onReorderLayer && (
+                          <>
+                            <Button variant="ghost" size="icon-sm" onClick={() => onReorderLayer(layer.id, "up")} aria-label={`Move ${name} up`}>
+                              <ArrowUp aria-hidden />
+                            </Button>
+                            <Button variant="ghost" size="icon-sm" onClick={() => onReorderLayer(layer.id, "down")} aria-label={`Move ${name} down`}>
+                              <ArrowDown aria-hidden />
+                            </Button>
+                          </>
+                        )}
+                        {onDuplicateLayer && (
+                          <Button variant="ghost" size="icon-sm" onClick={() => onDuplicateLayer(layer.id)} aria-label={`Duplicate ${name}`}>
+                            <Copy aria-hidden />
+                          </Button>
+                        )}
+                        {onToggleLayerLock && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => onToggleLayerLock(layer.id)}
+                            aria-label={layer.locked ? `Unlock ${name}` : `Lock ${name}`}
+                            className={layer.locked ? "text-warning" : undefined}
                           >
-                            <ArrowUp className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onReorderLayer(layer.id, "down")}
-                            className="p-0.5 text-muted hover:text-ink-2"
+                            {layer.locked ? <Lock aria-hidden /> : <Unlock aria-hidden />}
+                          </Button>
+                        )}
+                        {onToggleLayerVisibility && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => onToggleLayerVisibility(layer.id)}
+                            aria-label={layer.visible ? `Hide ${name}` : `Show ${name}`}
                           >
-                            <ArrowDown className="w-3 h-3" />
-                          </button>
-                        </>
-                      )}
-                      {onDuplicateLayer && (
-                        <button
-                          type="button"
-                          onClick={() => onDuplicateLayer(layer.id)}
-                          className="p-0.5 text-muted hover:text-brand"
-                        >
-                          <Copy className="w-3 h-3" />
-                        </button>
-                      )}
-                      {onToggleLayerLock && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleLayerLock(layer.id)}
-                          className="p-0.5 text-muted hover:text-warning"
-                        >
-                          {layer.locked ? (
-                            <Lock className="w-3 h-3 text-warning" />
-                          ) : (
-                            <Unlock className="w-3 h-3" />
-                          )}
-                        </button>
-                      )}
-                      {onToggleLayerVisibility && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleLayerVisibility(layer.id)}
-                          className="p-0.5 text-muted hover:text-ink-2"
-                        >
-                          {layer.visible ? (
-                            <Eye className="w-3 h-3" />
-                          ) : (
-                            <EyeOff className="w-3 h-3 text-line-strong" />
-                          )}
-                        </button>
-                      )}
-                      {onRemoveLayer && (
-                        <button
-                          type="button"
-                          onClick={() => onRemoveLayer(layer.id)}
-                          className="p-0.5 text-muted hover:text-red-500"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                            {layer.visible ? <Eye aria-hidden /> : <EyeOff aria-hidden />}
+                          </Button>
+                        )}
+                        {onRemoveLayer && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => onRemoveLayer(layer.id)}
+                            aria-label={`Remove ${name}`}
+                            className="hover:text-danger"
+                          >
+                            <Trash2 aria-hidden />
+                          </Button>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
         )}
       </div>
@@ -1707,216 +1639,126 @@ export function CanvasStage({
         {/* Top Stage Bar: Front/Back + Human Pattern Guide + Wireframe + Context Property Bar */}
         <div className="z-20 flex flex-col items-center gap-1.5 w-full">
           <div className="flex items-center flex-wrap justify-center gap-1.5">
-            <div className="flex items-center bg-white p-0.5 rounded-lg border border-line shadow-2xs">
-              <button
-                type="button"
-                onClick={() => onToggleView("front")}
-                className={`px-3.5 py-1 rounded-md text-[11px] font-bold transition ${
-                  activeView === "front"
-                    ? "bg-brand-soft text-brand border border-success/30"
-                    : "text-muted hover:text-ink"
-                }`}
-              >
-                Front
-              </button>
-              <button
-                type="button"
-                onClick={() => onToggleView("back")}
-                className={`px-3.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                  activeView === "back"
-                    ? "bg-brand-soft text-brand border border-success/30 font-bold"
-                    : "text-muted hover:text-ink"
-                }`}
-              >
-                Back
-              </button>
-            </div>
+            <SegmentedControl
+              label="Garment side"
+              size="sm"
+              className="bg-card shadow-xs"
+              value={activeView}
+              onChange={onToggleView}
+              options={[
+                { value: "front", label: "Front" },
+                { value: "back", label: "Back" },
+              ]}
+            />
 
             {onTogglePatternGuide && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="xs"
+                pressed={showPatternGuide}
                 onClick={() => {
                   onTogglePatternGuide();
-                  flashFeedback(
-                    !showPatternGuide
-                      ? "Human Clothing Pattern Guide & Snap Landmarks enabled"
-                      : "Human Clothing Pattern Guide hidden"
-                  );
+                  flashFeedback(!showPatternGuide ? "Fit guide and snapping on" : "Fit guide hidden");
                 }}
-                className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold transition shadow-2xs ${
-                  showPatternGuide
-                    ? "bg-brand-soft text-brand border-success/40"
-                    : "bg-white text-ink-2 border-line hover:text-ink"
-                }`}
-                title={
-                  isBottom
-                    ? "Toggle Trousers / Jeans Leg Frame Anatomical Calibration Guide & Grainlines"
-                    : "Toggle Anatomical Dress Form, Tailor Ruler & Human Fit Landmark Snapping"
-                }
+                title={isBottom ? "Leg frame guide with grainlines" : "Body form, ruler and fit-point snapping"}
               >
-                {showPatternGuide
-                  ? isBottom
-                    ? "Leg Frame Guide: ON"
-                    : "Pattern Guide: ON"
-                  : isBottom
-                  ? "Leg Frame Guide"
-                  : "Pattern Guide"}
-              </button>
+                {isBottom ? "Leg guide" : "Fit guide"}
+              </Button>
             )}
 
             {onToggleWireframe && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="xs"
+                pressed={isWireframe}
                 onClick={() => {
                   onToggleWireframe();
-                  flashFeedback(
-                    !isWireframe
-                      ? "CorelDRAW Wireframe View enabled"
-                      : "Enhanced Fabric View enabled"
-                  );
+                  flashFeedback(!isWireframe ? "Wireframe view" : "Fabric view");
                 }}
-                className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold transition shadow-2xs ${
-                  isWireframe
-                    ? "bg-info text-white border-info"
-                    : "bg-white text-ink-2 border-line hover:text-ink"
-                }`}
-                title="Toggle CorelDRAW Wireframe Vector Skeleton View"
+                title="Show outlines only"
               >
-                {isWireframe ? "Wireframe: ON" : "Wireframe"}
-              </button>
+                Wireframe
+              </Button>
             )}
           </div>
 
-          {/* CorelDRAW Context Property Bar when Pick/Select Mode is Active */}
+          {/* Selected piece: size, rotation, seam allowance */}
           {isSelectMode && selectedZoneId && (
-            <div className="flex items-center flex-wrap justify-center gap-1.5 bg-white/95 backdrop-blur-xs border border-line/90 rounded-xl px-2.5 py-1 shadow-xs text-[10px]">
-              {/* Piece Selector Dropdown */}
-              <select
+            <ContextBar label="Selected piece">
+              <Select
+                size="sm"
+                aria-label="Piece"
+                className="w-auto max-w-[140px]"
                 value={selectedZoneId}
                 onChange={(e) => {
                   setSelectionTarget("piece");
-                  if (onSelectZone) onSelectZone(e.target.value);
+                  onSelectZone?.(e.target.value);
                 }}
-                className="bg-brand-soft text-brand font-bold rounded-md px-2 py-0.5 border border-brand/20 focus:outline-none cursor-pointer"
-                title="Select separated piece to color or resize"
               >
                 {zones.map((z) => (
                   <option key={z.id} value={z.id}>
-                    Piece: {z.label}
+                    {z.label}
                   </option>
                 ))}
-              </select>
+              </Select>
 
-              {/* Width Stretch (scaleX) */}
-              <div className="flex items-center gap-0.5 bg-surface border border-line rounded-md px-1.5 py-0.5">
-                <span className="text-muted font-bold">W:</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectionTarget("piece");
-                    onTransformPiece?.(selectedZoneId, {
-                      scaleXAbs: Math.max(0.4, (activePieceTransform.scaleX ?? 1) - 0.08),
-                      commitHistory: true,
-                    });
-                  }}
-                  className="px-1 font-bold text-ink-2 hover:text-brand"
-                  title="Narrow Piece Width (-8%)"
-                >
-                  -
-                </button>
-                <span className="font-bold text-ink min-w-[30px] text-center">
-                  {pieceScaleW}%
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectionTarget("piece");
-                    onTransformPiece?.(selectedZoneId, {
-                      scaleXAbs: Math.min(2.2, (activePieceTransform.scaleX ?? 1) + 0.08),
-                      commitHistory: true,
-                    });
-                  }}
-                  className="px-1 font-bold text-ink-2 hover:text-brand"
-                  title="Widen Piece Width (+8%)"
-                >
-                  +
-                </button>
-              </div>
+              <Stepper
+                label="Width"
+                short="W"
+                value={`${pieceScaleW}%`}
+                onDecrement={() => {
+                  setSelectionTarget("piece");
+                  onTransformPiece?.(selectedZoneId, {
+                    scaleXAbs: Math.max(0.4, (activePieceTransform.scaleX ?? 1) - 0.08),
+                    commitHistory: true,
+                  });
+                }}
+                onIncrement={() => {
+                  setSelectionTarget("piece");
+                  onTransformPiece?.(selectedZoneId, {
+                    scaleXAbs: Math.min(2.2, (activePieceTransform.scaleX ?? 1) + 0.08),
+                    commitHistory: true,
+                  });
+                }}
+              />
+              <Stepper
+                label="Height"
+                short="H"
+                value={`${pieceScaleH}%`}
+                onDecrement={() => {
+                  setSelectionTarget("piece");
+                  onTransformPiece?.(selectedZoneId, {
+                    scaleYAbs: Math.max(0.4, (activePieceTransform.scaleY ?? 1) - 0.08),
+                    commitHistory: true,
+                  });
+                }}
+                onIncrement={() => {
+                  setSelectionTarget("piece");
+                  onTransformPiece?.(selectedZoneId, {
+                    scaleYAbs: Math.min(2.2, (activePieceTransform.scaleY ?? 1) + 0.08),
+                    commitHistory: true,
+                  });
+                }}
+              />
+              <Stepper
+                label="Rotation"
+                value={`${pieceAngle}°`}
+                decrementIcon={<RotateCcw aria-hidden />}
+                incrementIcon={<RotateCw aria-hidden />}
+                onDecrement={() => {
+                  setSelectionTarget("piece");
+                  onTransformPiece?.(selectedZoneId, { rotation: -10, commitHistory: true });
+                }}
+                onIncrement={() => {
+                  setSelectionTarget("piece");
+                  onTransformPiece?.(selectedZoneId, { rotation: 10, commitHistory: true });
+                }}
+              />
 
-              {/* Height Stretch (scaleY) */}
-              <div className="flex items-center gap-0.5 bg-surface border border-line rounded-md px-1.5 py-0.5">
-                <span className="text-muted font-bold">H:</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectionTarget("piece");
-                    onTransformPiece?.(selectedZoneId, {
-                      scaleYAbs: Math.max(0.4, (activePieceTransform.scaleY ?? 1) - 0.08),
-                      commitHistory: true,
-                    });
-                  }}
-                  className="px-1 font-bold text-ink-2 hover:text-brand"
-                  title="Shorten Piece Height (-8%)"
-                >
-                  -
-                </button>
-                <span className="font-bold text-ink min-w-[30px] text-center">
-                  {pieceScaleH}%
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectionTarget("piece");
-                    onTransformPiece?.(selectedZoneId, {
-                      scaleYAbs: Math.min(2.2, (activePieceTransform.scaleY ?? 1) + 0.08),
-                      commitHistory: true,
-                    });
-                  }}
-                  className="px-1 font-bold text-ink-2 hover:text-brand"
-                  title="Lengthen Piece Height (+8%)"
-                >
-                  +
-                </button>
-              </div>
-
-              {/* Rotation Stepper */}
-              <div className="flex items-center gap-0.5 bg-surface border border-line rounded-md px-1.5 py-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectionTarget("piece");
-                    onTransformPiece?.(selectedZoneId, {
-                      rotation: -10,
-                      commitHistory: true,
-                    });
-                  }}
-                  className="px-1 font-bold text-ink-2 hover:text-brand"
-                  title="Rotate Piece -10°"
-                >
-                  ↺
-                </button>
-                <span className="font-bold text-ink min-w-[24px] text-center">
-                  {pieceAngle}°
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectionTarget("piece");
-                    onTransformPiece?.(selectedZoneId, {
-                      rotation: 10,
-                      commitHistory: true,
-                    });
-                  }}
-                  className="px-1 font-bold text-ink-2 hover:text-brand"
-                  title="Rotate Piece +10°"
-                >
-                  ↻
-                </button>
-              </div>
-
-              {/* CorelDRAW Contour Seam Allowance Toggle */}
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="xs"
+                pressed={!!activePieceTransform.contourOffset}
                 onClick={() => {
                   setSelectionTarget("piece");
                   onTransformPiece?.(selectedZoneId, {
@@ -1924,365 +1766,238 @@ export function CanvasStage({
                     commitHistory: true,
                   });
                 }}
-                className={`px-2 py-0.5 rounded-md font-bold transition ${
-                  activePieceTransform.contourOffset
-                    ? "bg-info text-white"
-                    : "bg-surface-2 text-ink-2 hover:bg-line"
-                }`}
-                title="Toggle CorelDRAW Parallel Seam Allowance Contour"
+                title="Show seam allowance around the piece"
               >
-                Seam Allowance
-              </button>
+                Seam allowance
+              </Button>
 
-              {/* If activeLayer is a vector shape, quick button to edit its CorelDRAW Nodes */}
               {activeLayer?.kind === "path" && Array.isArray(activeLayer.nodes) && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="xs"
                   onClick={() => {
                     setSelectionTarget("layer");
                     setActiveTool("nodes");
                   }}
-                  className="px-2 py-0.5 rounded-md bg-brand text-white font-bold transition"
                 >
-                  Edit Shape Nodes
-                </button>
+                  <Spline aria-hidden /> Edit points
+                </Button>
               )}
 
-              {/* Reset Piece Transform */}
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={() => {
-                  onTransformPiece?.(selectedZoneId, {
-                    reset: true,
-                    commitHistory: true,
-                  });
+                  onTransformPiece?.(selectedZoneId, { reset: true, commitHistory: true });
                   flashFeedback(`Reset "${activeZoneLabel}" to 100%`);
                 }}
-                className="px-2 py-0.5 rounded-md bg-surface-2 hover:bg-line text-ink-2 font-bold transition"
-                title="Reset piece size, position & rotation"
+                title="Reset size, position and rotation"
               >
                 Reset
-              </button>
-            </div>
+              </Button>
+            </ContextBar>
           )}
 
-          {/* Hand-Drag Pan Tool Helper Bar (Move Up/Down through zoomed workspace) */}
           {(activeTool === "pan" || isSpacePanning) && (
-            <div className="flex items-center flex-wrap justify-center gap-1.5 bg-white/95 backdrop-blur-xs border border-brand/20 rounded-xl px-3 py-1.5 shadow-sm text-[10px]">
-              <span className="font-bold text-brand flex items-center gap-1">
-                <Hand className="w-3 h-3" />
-                <span>Drag anywhere to pan workspace:</span>
+            <ContextBar label="Pan" onDone={() => setActiveTool("move")}>
+              <span className="text-xs text-ink-2 px-1 flex items-center gap-1">
+                <Hand className="size-3.5 text-muted" aria-hidden /> Drag to pan, or jump to:
               </span>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={() => {
                   setZoom((z) => Math.max(150, z));
                   setPan({ x: 0, y: 170 });
-                  flashFeedback("Moved up to Collar & Shoulder view");
+                  flashFeedback("Collar and shoulders");
                 }}
-                className="px-2 py-0.5 rounded-md bg-surface-2 hover:bg-brand-soft text-ink-2 hover:text-brand font-bold transition"
               >
-                ↑ Top (Collar)
-              </button>
-              <button
-                type="button"
+                <ArrowUp aria-hidden /> Collar
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={() => {
                   setPan({ x: 0, y: 0 });
-                  flashFeedback("Centered on Torso");
+                  flashFeedback("Centred on the body");
                 }}
-                className="px-2 py-0.5 rounded-md bg-surface-2 hover:bg-brand-soft text-ink-2 hover:text-brand font-bold transition"
               >
-                ◎ Center (Torso)
-              </button>
-              <button
-                type="button"
+                Centre
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={() => {
                   setZoom((z) => Math.max(150, z));
                   setPan({ x: 0, y: -170 });
-                  flashFeedback("Moved down to Waist & Hem view");
+                  flashFeedback("Waist and hem");
                 }}
-                className="px-2 py-0.5 rounded-md bg-surface-2 hover:bg-brand-soft text-ink-2 hover:text-brand font-bold transition"
               >
-                ↓ Bottom (Hem)
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTool("move")}
-                className="px-2 py-0.5 rounded-md bg-gray-900 text-white font-bold ml-1"
-              >
-                Done
-              </button>
-            </div>
+                <ArrowDown aria-hidden /> Hem
+              </Button>
+            </ContextBar>
           )}
 
-          {/* CorelDRAW Shape Tool (Nodes & Curves Editor + Human Fit Nodes) Property Bar */}
-          {activeTool === "nodes" && (
-            <div className="flex flex-col items-center gap-1 bg-white/95 backdrop-blur-xs border border-brand/20 rounded-xl px-2.5 py-1.5 shadow-sm text-[10px]">
-              {activeLayer?.kind === "path" && Array.isArray(activeLayer.nodes) ? (
-                <div className="flex items-center flex-wrap justify-center gap-1.5">
-                  <span className="font-semibold text-brand bg-brand-soft px-2 py-0.5 rounded border border-brand/20">
-                    Shape: {activeLayer.name} ({activeLayer.nodes.length} Nodes)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleAddShapeNode}
-                    className="px-2 py-0.5 rounded-md bg-brand-soft text-brand hover:bg-brand-soft-hover font-bold border border-brand/20 transition"
-                    title="Insert a new node on the selected segment"
-                  >
-                    + Add Node
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDeleteShapeNode}
-                    className="px-2 py-0.5 rounded-md bg-danger-soft text-danger hover:bg-red-100 font-bold border border-danger/30 transition"
-                    title="Delete the selected square node"
-                  >
-                    - Delete Node
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleStraightenShapeCurves}
-                    className="px-2 py-0.5 rounded-md bg-surface-2 text-ink-2 hover:bg-line font-bold transition"
-                    title="Convert curved segments back to straight lines"
-                  >
-                    Straighten
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onTransformLayer?.(activeLayer.id, {
-                        clipToBody: activeLayer.clipToBody === false,
-                        commitHistory: true,
-                      })
-                    }
-                    className={`px-2 py-0.5 rounded-md font-bold transition ${
-                      activeLayer.clipToBody !== false
-                        ? "bg-info text-white"
-                        : "bg-surface-2 text-ink-2"
-                    }`}
-                    title="CorelDRAW PowerClip: Automatically clip shape to the human clothing silhouette"
-                  >
-                    {activeLayer.clipToBody !== false ? "Fit to Garment: ON" : "Fit to Garment"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onTransformLayer?.(activeLayer.id, {
-                        symmetry: !activeLayer.symmetry,
-                        commitHistory: true,
-                      })
-                    }
-                    className={`px-2 py-0.5 rounded-md font-bold transition ${
-                      activeLayer.symmetry
-                        ? "bg-brand text-white"
-                        : "bg-surface-2 text-ink-2"
-                    }`}
-                    title="Mirror shape across Human Center Grainline (X=300)"
-                  >
-                    Mirror
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool("move")}
-                    className="px-2 py-0.5 rounded-md bg-gray-900 text-white font-bold"
-                  >
-                    Done
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center flex-wrap justify-center gap-1">
-                  <span className="font-bold text-ink-2 mr-1">
-                    {isBottom
-                      ? "Drag ◆ Green Fit Nodes on trousers OR insert a Leg Pattern Template:"
-                      : "Drag ◆ Green Fit Nodes on garment OR insert a Clothing Shape:"}
-                  </span>
-                  {activePatternShapes.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => handleInsertClothingShape(preset)}
-                      className="px-2 py-0.5 rounded-md bg-brand-soft hover:bg-brand-soft-hover text-brand border border-brand/20 font-bold transition"
-                    >
-                      + {preset.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* CorelDRAW Vector Shape Drawing & 1-Click Clothing Pattern Blocks when Draw is active */}
-          {activeTool === "draw" && (
-            <div className="flex flex-col items-center gap-1 bg-white/95 backdrop-blur-xs border border-brand/20 rounded-xl px-3 py-1.5 shadow-sm text-[10px]">
-              <div className="flex items-center flex-wrap justify-center gap-2">
-                <div className="flex items-center gap-1">
-                  {["#10B981", "#0E6E55", "#FFFFFF", "#111827", "#F59E0B", "#EF4444", "#0284C7"].map(
-                    (c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setSketchColor(c)}
-                        className={`w-4 h-4 rounded-full border transition ${
-                          sketchColor === c
-                            ? "ring-2 ring-brand scale-110"
-                            : "border-line-strong"
-                        }`}
-                        style={{ backgroundColor: c }}
-                      />
-                    )
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSketchClosedPanel((p) => !p)}
-                  className={`px-2 py-0.5 rounded-md font-bold transition ${
-                    sketchClosedPanel
-                      ? "bg-brand text-white"
-                      : "bg-surface-2 text-ink-2"
-                  }`}
+          {activeTool === "nodes" &&
+            (activeLayer?.kind === "path" && Array.isArray(activeLayer.nodes) ? (
+              <ContextBar label="Edit points" onDone={() => setActiveTool("move")}>
+                <Badge tone="brand">
+                  {activeLayer.name} · {activeLayer.nodes.length} points
+                </Badge>
+                <Button variant="ghost" size="xs" onClick={handleAddShapeNode} title="Add a point on the selected segment">
+                  <Plus aria-hidden /> Point
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="hover:text-danger"
+                  onClick={handleDeleteShapeNode}
+                  title="Delete the selected point"
                 >
-                  {sketchClosedPanel ? "Filled Shape" : "Stitch Line"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSketchClipToBody((c) => !c)}
-                  className={`px-2 py-0.5 rounded-md font-bold transition ${
-                    sketchClipToBody
-                      ? "bg-info text-white"
-                      : "bg-surface-2 text-ink-2"
-                  }`}
-                  title="CorelDRAW PowerClip: Fit drawn shapes cleanly inside the human garment silhouette"
+                  <Minus aria-hidden /> Point
+                </Button>
+                <Button variant="ghost" size="xs" onClick={handleStraightenShapeCurves} title="Turn curves back into straight lines">
+                  Straighten
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  pressed={activeLayer.clipToBody !== false}
+                  onClick={() =>
+                    onTransformLayer?.(activeLayer.id, { clipToBody: activeLayer.clipToBody === false, commitHistory: true })
+                  }
+                  title="Clip the shape to the garment outline"
                 >
-                  {sketchClipToBody ? "Fit to Garment: ON" : "Fit to Garment"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSketchSymmetry((s) => !s)}
-                  className={`px-2 py-0.5 rounded-md font-bold transition ${
-                    sketchSymmetry
-                      ? "bg-brand-soft text-brand border border-brand/30"
-                      : "bg-surface-2 text-muted"
-                  }`}
+                  Clip to garment
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  pressed={!!activeLayer.symmetry}
+                  onClick={() => onTransformLayer?.(activeLayer.id, { symmetry: !activeLayer.symmetry, commitHistory: true })}
+                  title="Mirror across the centre line"
                 >
                   Mirror
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTool("nodes")}
-                  className="px-2 py-0.5 rounded-md bg-gray-900 text-white font-bold"
-                >
-                  Edit Nodes
-                </button>
-              </div>
-
-              {/* Row of 1-Click Editable Clothing Shapes fitted to the Human Pattern Guide / Leg Frame */}
-              <div className="flex items-center flex-wrap justify-center gap-1 pt-0.5 border-t border-line w-full">
-                <span className="font-bold text-muted mr-0.5">
-                  {isBottom ? "Leg Templates:" : "Pattern Shapes:"}
+                </Button>
+              </ContextBar>
+            ) : (
+              <ContextBar label="Shape templates" onDone={() => setActiveTool("move")}>
+                <span className="text-xs text-ink-2 px-1">
+                  Drag the ◆ fit points, or add a {isBottom ? "leg template" : "shape"}:
                 </span>
                 {activePatternShapes.map((preset) => (
-                  <button
+                  <Button key={preset.id} variant="secondary" size="xs" onClick={() => handleInsertClothingShape(preset)}>
+                    <Plus aria-hidden /> {preset.label}
+                  </Button>
+                ))}
+              </ContextBar>
+            ))}
+
+          {activeTool === "draw" && (
+            <ContextBar label="Draw" onDone={() => setActiveTool("move")} stacked>
+              <div className="flex items-center flex-wrap justify-center gap-1.5">
+                <div role="group" aria-label="Line colour" className="flex items-center gap-1 px-1">
+                  {SKETCH_COLORS.map((c) => (
+                    <Swatch key={c.color} size="sm" color={c.color} name={c.name} selected={sketchColor === c.color} onSelect={() => setSketchColor(c.color)} />
+                  ))}
+                </div>
+                <SegmentedControl
+                  label="Draw as"
+                  size="sm"
+                  value={sketchClosedPanel ? "shape" : "line"}
+                  onChange={(v) => setSketchClosedPanel(v === "shape")}
+                  options={[
+                    { value: "shape", label: "Filled shape" },
+                    { value: "line", label: "Stitch line" },
+                  ]}
+                />
+                <Button variant="ghost" size="xs" pressed={sketchClipToBody} onClick={() => setSketchClipToBody((c) => !c)} title="Keep drawn shapes inside the garment outline">
+                  Clip to garment
+                </Button>
+                <Button variant="ghost" size="xs" pressed={sketchSymmetry} onClick={() => setSketchSymmetry((s) => !s)} title="Mirror across the centre line">
+                  Mirror
+                </Button>
+                <Button variant="ghost" size="xs" onClick={() => setActiveTool("nodes")}>
+                  <Spline aria-hidden /> Edit points
+                </Button>
+              </div>
+              <div className="flex items-center flex-wrap justify-center gap-1 pt-1.5 border-t border-line w-full">
+                <span className="text-xs text-muted px-1">{isBottom ? "Leg templates:" : "Shapes:"}</span>
+                {activePatternShapes.map((preset) => (
+                  <Button
                     key={preset.id}
-                    type="button"
+                    variant="secondary"
+                    size="xs"
                     onClick={() => handleInsertClothingShape(preset)}
-                    className="px-1.5 py-0.5 rounded bg-surface hover:bg-brand-soft text-ink-2 hover:text-brand border border-line hover:border-brand/30 font-semibold transition"
-                    title={`Insert editable "${preset.label}" fitted to the pattern frame`}
+                    title={`Add an editable ${preset.label.toLowerCase()} fitted to the guide`}
                   >
-                    + {preset.label}
-                  </button>
+                    <Plus aria-hidden /> {preset.label}
+                  </Button>
                 ))}
               </div>
-            </div>
+            </ContextBar>
           )}
 
           {activeTool === "cut" && (
-            <div className="flex items-center gap-1.5 bg-white border border-brand/20 rounded-xl px-3 py-1.5 shadow-sm text-[11px]">
-              <span className="font-bold text-ink-2">Quick Cut:</span>
+            <ContextBar label="Cut" onDone={() => setActiveTool("move")}>
+              <span className="text-xs text-ink-2 px-1">Quick cut:</span>
               {[
-                { id: "center-split", label: "Left / Right" },
-                { id: "colorblock-h", label: "Top / Bottom" },
-                { id: "chevron-v", label: "V-Cut" },
-                { id: "none", label: "Reset" },
+                { id: "center-split", label: "Left / right" },
+                { id: "colorblock-h", label: "Top / bottom" },
+                { id: "chevron-v", label: "V" },
+                { id: "none", label: "None" },
               ].map((item) => (
-                <button
+                <Button
                   key={item.id}
-                  type="button"
-                  onClick={() =>
-                    onSelectCutPreset && onSelectCutPreset(item.id as any)
-                  }
-                  className={`px-2 py-0.5 rounded-md font-semibold transition ${
-                    activeCutPreset === item.id
-                      ? "bg-brand text-white font-bold"
-                      : "bg-surface-2 text-ink-2 hover:bg-line"
-                  }`}
+                  variant="ghost"
+                  size="xs"
+                  pressed={activeCutPreset === item.id}
+                  onClick={() => onSelectCutPreset?.(item.id as Parameters<NonNullable<typeof onSelectCutPreset>>[0])}
                 >
                   {item.label}
-                </button>
+                </Button>
               ))}
-              <button
-                type="button"
-                onClick={() => setActiveTool("move")}
-                className="px-2 py-0.5 rounded-md bg-gray-900 text-white font-bold ml-1"
-              >
-                Done
-              </button>
-            </div>
+            </ContextBar>
           )}
 
           {activeTool === "join" && (
-            <div className="flex items-center gap-2 bg-white border border-brand/20 rounded-xl px-3 py-1.5 shadow-sm text-[11px]">
-              <button
-                type="button"
-                onClick={() =>
-                  onChangeExplodeAmount && onChangeExplodeAmount(85)
-                }
-                className={`px-2.5 py-0.5 rounded-md font-bold transition ${
-                  explodeAmount > 10
-                    ? "bg-info text-white"
-                    : "bg-surface-2 text-ink-2 hover:bg-line"
-                }`}
-              >
-                Separate Pieces
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (onJoinAllSeams) onJoinAllSeams();
-                  flashFeedback("All pieces joined & sewn together!");
+            <ContextBar label="Join" onDone={() => setActiveTool("move")}>
+              <SegmentedControl
+                label="Piece layout"
+                size="sm"
+                value={explodeAmount > 10 ? "separate" : "sewn"}
+                onChange={(v) => {
+                  if (v === "separate") {
+                    onChangeExplodeAmount?.(85);
+                  } else {
+                    onJoinAllSeams?.();
+                    flashFeedback("All pieces sewn together");
+                  }
                 }}
-                className={`px-2.5 py-0.5 rounded-md font-bold transition flex items-center gap-1 ${
-                  explodeAmount <= 10
-                    ? "bg-brand text-white"
-                    : "bg-brand-soft text-brand border border-brand/30"
-                }`}
-              >
-                <Check className="w-3 h-3" />
-                <span>Sew & Join All</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTool("move")}
-                className="px-2 py-0.5 rounded-md bg-gray-900 text-white font-bold"
-              >
-                Done
-              </button>
-            </div>
+                options={[
+                  { value: "separate", label: "Separate pieces", icon: Scissors },
+                  { value: "sewn", label: "Sew all", icon: Check },
+                ]}
+              />
+            </ContextBar>
           )}
         </div>
 
         {/* Left Floating 3-Angle Thumbnail Strip matching mockup */}
-        <div className="absolute left-3.5 top-20 flex flex-col gap-2 z-10">
+        <div className="absolute left-3.5 top-32 flex flex-col gap-2 z-10">
           <button
             type="button"
             onClick={() => {
               onToggleView("front");
               setZoom(100);
             }}
-            title="Front View"
-            className={`w-12 h-13 rounded-xl border p-1 bg-white shadow-2xs transition flex items-center justify-center overflow-hidden ${
+            aria-label="Front view"
+            aria-pressed={activeView === "front" && zoom <= 115}
+            title="Front view"
+            className={`w-12 h-13 rounded-lg border p-1 bg-card shadow-xs transition flex items-center justify-center overflow-hidden ${
               activeView === "front" && zoom <= 115
                 ? "border-brand ring-2 ring-brand/25"
-                : "border-line/90 opacity-75 hover:opacity-100"
+                : "border-line opacity-75 hover:opacity-100"
             }`}
           >
             <div
@@ -2297,11 +2012,13 @@ export function CanvasStage({
               onToggleView("back");
               setZoom(100);
             }}
-            title="Back View"
-            className={`w-12 h-13 rounded-xl border p-1 bg-white shadow-2xs transition flex items-center justify-center overflow-hidden ${
+            aria-label="Back view"
+            aria-pressed={activeView === "back"}
+            title="Back view"
+            className={`w-12 h-13 rounded-lg border p-1 bg-card shadow-xs transition flex items-center justify-center overflow-hidden ${
               activeView === "back"
                 ? "border-brand ring-2 ring-brand/25"
-                : "border-line/90 opacity-75 hover:opacity-100"
+                : "border-line opacity-75 hover:opacity-100"
             }`}
           >
             <div
@@ -2315,11 +2032,13 @@ export function CanvasStage({
             onClick={() => {
               setZoom((z) => (z > 115 ? 100 : 135));
             }}
-            title="Toggle Detail Zoom"
-            className={`w-12 h-13 rounded-xl border p-1 bg-white shadow-2xs transition flex items-center justify-center overflow-hidden ${
+            aria-label="Close-up"
+            aria-pressed={zoom > 115}
+            title="Close-up"
+            className={`w-12 h-13 rounded-lg border p-1 bg-card shadow-xs transition flex items-center justify-center overflow-hidden ${
               zoom > 115
                 ? "border-brand ring-2 ring-brand/25"
-                : "border-line/90 opacity-75 hover:opacity-100"
+                : "border-line opacity-75 hover:opacity-100"
             }`}
           >
             <div
@@ -2331,8 +2050,10 @@ export function CanvasStage({
 
         {/* CorelDRAW Docked Vertical Color Swatch Strip (Right Side of Stage) */}
         <div
-          className="absolute right-2.5 top-20 z-20 bg-white/95 backdrop-blur-xs border border-line/90 rounded-xl p-1.5 shadow-sm flex flex-col items-center gap-1"
-          title="CorelDRAW Color Palette: Left-click to color selected Piece or Shape Fill, Right-click (or toggle Line) to color Outline"
+          role="group"
+          aria-label="Colour palette"
+          className="absolute right-2.5 top-32 z-20 bg-card/95 backdrop-blur-xs border border-line rounded-lg p-1.5 shadow-xs flex flex-col items-center gap-1"
+          title="Click to colour the fill, right-click to colour the outline"
         >
           {/* Fill vs Line Stroke Toggle */}
           <button
@@ -2340,12 +2061,9 @@ export function CanvasStage({
             onClick={() =>
               setSwatchTargetMode((m) => (m === "fill" ? "outline" : "fill"))
             }
-            className={`text-[8px] font-semibold uppercase px-1.5 py-0.5 rounded transition w-full text-center ${
-              swatchTargetMode === "fill"
-                ? "bg-brand text-white"
-                : "bg-gray-900 text-white"
-            }`}
-            title="Toggle between Fill Color and Seam/Outline Color"
+            aria-label={swatchTargetMode === "fill" ? "Colouring fill (switch to outline)" : "Colouring outline (switch to fill)"}
+            className={`text-[11px] font-medium px-1.5 py-0.5 rounded w-full text-center cursor-pointer ${swatchTargetMode === "fill" ? "bg-brand text-white" : "bg-ink text-white"}`}
+            title="Switch between fill and outline colour"
           >
             {swatchTargetMode === "fill" ? "Fill" : "Line"}
           </button>
@@ -2434,12 +2152,10 @@ export function CanvasStage({
                     );
                   }}
                   style={{ backgroundColor: swatch }}
-                  className={`w-4 h-4 rounded-xs transition-transform hover:scale-125 shrink-0 ${
-                    isSelectedSwatch
-                      ? "ring-2 ring-brand ring-offset-1 border border-white scale-110"
-                      : "border border-line-strong"
-                  }`}
-                  title={`Click: Fill (${swatch}) | Right-Click: Outline Stroke`}
+                  aria-label={`${swatchTargetMode === "fill" ? "Fill" : "Outline"} ${swatch}`}
+                  aria-pressed={isSelectedSwatch}
+                  className={`size-4 rounded-xs transition-transform hover:scale-125 shrink-0 cursor-pointer ${isSelectedSwatch ? "ring-2 ring-brand ring-offset-1 ring-offset-card" : "border border-ink/15"}`}
+                  title={`${swatch} — click for fill, right-click for outline`}
                 />
               );
             })}
@@ -2448,11 +2164,12 @@ export function CanvasStage({
           {/* Custom Color Picker at bottom of CorelDRAW strip */}
           <label
             title={`Custom ${swatchTargetMode === "fill" ? "Fill" : "Outline"} Color`}
-            className="w-4 h-4 rounded-xs border border-dashed border-gray-400 flex items-center justify-center cursor-pointer hover:border-brand text-[9px] font-bold text-muted"
+            className="size-4 rounded-xs border border-dashed border-line-strong flex items-center justify-center cursor-pointer hover:border-brand text-[11px] leading-none text-muted focus-within:ring-2 focus-within:ring-brand"
           >
             +
             <input
               type="color"
+              aria-label={`Custom ${swatchTargetMode === "fill" ? "fill" : "outline"} colour`}
               value={zoneColors[selectedZoneId] || "#062D24"}
               onChange={(e) => {
                 if (!selectedZoneId) return;
@@ -2939,96 +2656,125 @@ export function CanvasStage({
           </div>
         </div>
 
-        {/* Bottom Compact Pill Control Bar with Hand Pan, Up/Down Workspace Scroll & Zoom */}
-        <div className="z-10 flex items-center gap-1.5 bg-white border border-line/90 rounded-xl px-3 py-1.5 shadow-2xs text-ink-2">
-          <button
-            type="button"
+        {/* View controls */}
+        <div
+          role="toolbar"
+          aria-label="Zoom and pan"
+          className="z-10 flex items-center gap-0.5 bg-card border border-line rounded-lg p-0.5 shadow-xs"
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            pressed={activeTool === "pan" || isSpacePanning}
             onClick={() => {
               setActiveTool((t) => (t === "pan" ? "move" : "pan"));
-              flashFeedback(
-                activeTool === "pan"
-                  ? "Switched to Select tool"
-                  : "Hand Tool active: Drag to move up & down through the workspace"
-              );
+              flashFeedback(activeTool === "pan" ? "Select tool" : "Hand tool: drag to move around");
             }}
-            title="Toggle Hand Drag Tool (Or hold Spacebar to drag workspace up & down)"
-            className={`p-1 rounded-md transition ${
-              activeTool === "pan" || isSpacePanning
-                ? "bg-brand text-white shadow-2xs"
-                : "hover:text-brand hover:bg-surface"
-            }`}
+            aria-label="Hand tool"
+            title="Hand tool (or hold Space)"
           >
-            <Hand className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handlePanVertical(65)}
-            title="Move Workspace View Up (Towards Collar)"
-            className="p-1 hover:text-brand hover:bg-surface rounded-md transition"
-          >
-            <ArrowUp className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handlePanVertical(-65)}
-            title="Move Workspace View Down (Towards Hem)"
-            className="p-1 hover:text-brand hover:bg-surface rounded-md transition"
-          >
-            <ArrowDown className="w-3.5 h-3.5" />
-          </button>
-          <div className="w-px h-3.5 bg-line mx-0.5" />
-          <button
-            type="button"
-            onClick={handleZoomIn}
-            title="Zoom In (+20%)"
-            className="p-1 hover:text-brand hover:bg-surface rounded-md transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleZoomOut}
-            title="Zoom Out (-20%)"
-            className="p-1 hover:text-brand hover:bg-surface rounded-md transition"
-          >
-            <Minus className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onUndo}
-            disabled={!canUndo}
-            title="Undo (Ctrl+Z)"
-            className="p-1 hover:text-brand hover:bg-surface rounded-md disabled:opacity-30 transition"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
+            <Hand aria-hidden />
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => handlePanVertical(65)} aria-label="Move up" title="Move up towards the collar">
+            <ArrowUp aria-hidden />
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => handlePanVertical(-65)} aria-label="Move down" title="Move down towards the hem">
+            <ArrowDown aria-hidden />
+          </Button>
+          <span className="w-px h-4 bg-line mx-1" aria-hidden />
+          <Button variant="ghost" size="icon-sm" onClick={handleZoomOut} aria-label="Zoom out" title="Zoom out">
+            <Minus aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="min-w-12 font-mono tabular-nums"
             onClick={handleResetView}
-            title="Click to reset zoom to 100% & center workspace"
-            className="text-[11px] font-bold text-ink hover:text-brand px-1.5 py-0.5 rounded-md hover:bg-surface transition"
+            aria-label={`Zoom ${zoom}%. Reset to 100%`}
+            title="Reset to 100%"
           >
             {zoom}%
-          </button>
-          <button
-            type="button"
-            onClick={onRedo}
-            disabled={!canRedo}
-            title="Redo (Ctrl+Y)"
-            className="p-1 hover:text-brand hover:bg-surface rounded-md disabled:opacity-30 transition"
-          >
-            <RotateCw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleResetView}
-            title="Fit & Center Garment to Stage"
-            className="p-1 hover:text-brand hover:bg-surface rounded-md transition"
-          >
-            <Maximize className="w-3.5 h-3.5" />
-          </button>
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={handleZoomIn} aria-label="Zoom in" title="Zoom in">
+            <Plus aria-hidden />
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={handleResetView} aria-label="Fit to view" title="Fit garment to view">
+            <Maximize aria-hidden />
+          </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+const SKETCH_COLORS = [
+  { color: "#10B981", name: "Mint" },
+  { color: "#0E6E55", name: "Forest" },
+  { color: "#FFFFFF", name: "White" },
+  { color: "#111827", name: "Black" },
+  { color: "#F59E0B", name: "Amber" },
+  { color: "#EF4444", name: "Red" },
+  { color: "#0284C7", name: "Blue" },
+];
+
+/** Floating, contextual options bar shown above the canvas for the active tool. */
+function ContextBar({
+  label,
+  onDone,
+  stacked = false,
+  children,
+}: {
+  label: string;
+  onDone?: () => void;
+  stacked?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      role="toolbar"
+      aria-label={`${label} options`}
+      className={`bg-card/95 backdrop-blur-xs border border-line rounded-lg p-1 shadow-xs flex ${
+        stacked ? "flex-col items-center gap-1.5" : "items-center flex-wrap justify-center gap-0.5"
+      }`}
+    >
+      {children}
+      {onDone && (
+        <Button size="xs" className={stacked ? "self-end" : "ml-1"} onClick={onDone}>
+          Done
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** − value + control for nudging a numeric property. */
+function Stepper({
+  label,
+  short,
+  value,
+  onDecrement,
+  onIncrement,
+  decrementIcon = <Minus aria-hidden />,
+  incrementIcon = <Plus aria-hidden />,
+}: {
+  label: string;
+  short?: string;
+  value: React.ReactNode;
+  onDecrement: () => void;
+  onIncrement: () => void;
+  decrementIcon?: React.ReactNode;
+  incrementIcon?: React.ReactNode;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex items-center rounded-md border border-line bg-surface">
+      {short && <span className="pl-2 text-xs text-muted" aria-hidden>{short}</span>}
+      <Button variant="ghost" size="icon-sm" onClick={onDecrement} aria-label={`Decrease ${label.toLowerCase()}`}>
+        {decrementIcon}
+      </Button>
+      <span className="min-w-10 text-center text-xs font-mono tabular-nums text-ink">{value}</span>
+      <Button variant="ghost" size="icon-sm" onClick={onIncrement} aria-label={`Increase ${label.toLowerCase()}`}>
+        {incrementIcon}
+      </Button>
     </div>
   );
 }

@@ -4,19 +4,14 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import {
-  X,
-  Shirt,
-  Scissors,
-  RotateCcw,
-  Sun,
-  Sparkles,
-  ChevronDown,
-  CheckCircle2,
-  Plus,
-  Layers,
-  User,
-} from "lucide-react";
+import { Shirt, Scissors, RotateCcw, CheckCircle2, Play, Pause } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Input, Select } from "@/components/ui/field";
+import { PanelSection } from "@/components/ui/panel-section";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Swatch } from "@/components/ui/swatch";
+import { Tabs } from "@/components/ui/tabs";
 import {
   createHumanMannequin,
   MannequinGender,
@@ -187,8 +182,6 @@ export function OutfitBuilderModal({
     !currentIsTop ? currentZoneColors : defaultZones("denim-jeans")
   );
   const [editingSlot, setEditingSlot] = useState<"top" | "bottom">("top");
-  const [showTopPicker, setShowTopPicker] = useState(false);
-  const [showBottomPicker, setShowBottomPicker] = useState(false);
   const [fitNote, setFitNote] = useState<string | null>(null);
   const [mannequinGender, setMannequinGender] = useState<MannequinGender>("female");
 
@@ -517,319 +510,189 @@ export function OutfitBuilderModal({
 
   if (!isOpen) return null;
 
+  const accentKey = editingSlot === "top" ? "collar" : "waistband";
+  const accentFallback = editingSlot === "top" ? "#0E6E55" : "#5A88B2";
+  const setAccent = (hex: string) =>
+    setActiveColors((prev) => ({
+      ...prev,
+      [accentKey]: hex,
+      [editingSlot === "top" ? "collar" : "yoke"]: hex,
+    }));
+  const topName = TOPS_CATALOG.find((g) => g.id === topId)?.name || topId;
+  const bottomName = BOTTOMS_CATALOG.find((g) => g.id === bottomId)?.name || bottomId;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-5xl h-[90vh] max-h-[820px] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <Dialog
+      onClose={onClose}
+      title="Outfit builder"
+      description="Combine a top and a bottom on a mannequin to check fit and colour."
+      className="max-w-5xl h-[90vh] max-h-[820px]"
+      bodyClassName="flex"
+      headerActions={
+        <SegmentedControl
+          label="Mannequin"
+          size="sm"
+          value={mannequinGender}
+          onChange={setMannequinGender}
+          options={[
+            { value: "female", label: "Female" },
+            { value: "male", label: "Male" },
+            { value: "none", label: "No body" },
+          ]}
+        />
+      }
+    >
+      {/* Left: garment + colour controls */}
+      <div className="w-64 shrink-0 border-r border-line flex flex-col overflow-y-auto bg-surface">
+        <Tabs
+          label="Outfit piece"
+          fill
+          className="px-4 bg-card shrink-0"
+          value={editingSlot}
+          onChange={setEditingSlot}
+          options={[
+            { value: "top", label: "Top", icon: Shirt },
+            { value: "bottom", label: "Bottom", icon: Scissors },
+          ]}
+        />
 
-        {/* ── Header ── */}
-        <div className="h-14 bg-gradient-to-r from-brand-strong to-brand flex items-center justify-between px-5 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-white/20 rounded-xl flex items-center justify-center">
-              <User className="w-4 h-4 text-white" />
+        <div className="p-4 flex-1">
+          <PanelSection title={editingSlot === "top" ? "Top" : "Bottom"}>
+            {editingSlot === "top" ? (
+              <Select
+                size="sm"
+                aria-label="Top garment"
+                value={topId}
+                onChange={(e) => {
+                  setTopId(e.target.value);
+                  if (e.target.value !== currentGarmentId) setTopColors(defaultZones(e.target.value));
+                }}
+              >
+                {TOPS_CATALOG.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <Select
+                size="sm"
+                aria-label="Bottom garment"
+                value={bottomId}
+                onChange={(e) => {
+                  setBottomId(e.target.value);
+                  if (e.target.value !== currentGarmentId) setBottomColors(defaultZones(e.target.value));
+                }}
+              >
+                {BOTTOMS_CATALOG.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </PanelSection>
+
+          <PanelSection title="Colours">
+            <ColorField
+              label="Main"
+              value={activeColors.body || "#062D24"}
+              onChange={(hex) => setActiveColors((prev) => ({ ...prev, body: hex }))}
+            />
+            <ColorField
+              label={editingSlot === "top" ? "Collar and trim" : "Waistband"}
+              value={activeColors[accentKey] || accentFallback}
+              onChange={setAccent}
+            />
+            <div role="group" aria-label="Quick colours" className="grid grid-cols-6 gap-1.5">
+              {COLOR_SWATCHES.map((col) => (
+                <Swatch
+                  key={col}
+                  color={col}
+                  selected={(activeColors.body || "").toLowerCase() === col.toLowerCase()}
+                  onSelect={() => setActiveColors((prev) => ({ ...prev, body: col }))}
+                />
+              ))}
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-white">Outfit Builder</h2>
-              <p className="text-[10px] text-emerald-200">Combine garments on a mannequin to check fit &amp; style</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            {/* Mannequin Gender Toggle */}
-            <div className="flex items-center bg-black/25 p-0.5 rounded-lg border border-white/10 text-[11px] font-semibold text-white">
-              <button
-                type="button"
-                onClick={() => setMannequinGender("female")}
-                className={`px-2.5 py-1 rounded-md transition ${mannequinGender === "female" ? "bg-brand text-white shadow-xs" : "text-emerald-100 hover:text-white"}`}
-                title="Female Human Mannequin"
-              >
-                ♀ Female
-              </button>
-              <button
-                type="button"
-                onClick={() => setMannequinGender("male")}
-                className={`px-2.5 py-1 rounded-md transition ${mannequinGender === "male" ? "bg-brand text-white shadow-xs" : "text-emerald-100 hover:text-white"}`}
-                title="Male Human Mannequin"
-              >
-                ♂ Male
-              </button>
-              <button
-                type="button"
-                onClick={() => setMannequinGender("none")}
-                className={`px-2 py-1 rounded-md transition ${mannequinGender === "none" ? "bg-brand text-white shadow-xs" : "text-emerald-100 hover:text-white"}`}
-                title="Ghost / Floating"
-              >
-                Ghost
-              </button>
-            </div>
+          </PanelSection>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/30 text-white flex items-center justify-center transition"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* ── Body ── */}
-        <div className="flex flex-1 min-h-0">
-
-          {/* Left panel — slot selectors + color editor */}
-          <div className="w-64 shrink-0 border-r border-line flex flex-col overflow-y-auto bg-surface">
-
-            {/* Slot tabs */}
-            <div className="flex border-b border-line">
-              <button
-                type="button"
-                onClick={() => setEditingSlot("top")}
-                className={`flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                  editingSlot === "top"
-                    ? "text-brand border-b-2 border-brand bg-white"
-                    : "text-muted hover:text-ink-2"
-                }`}
-              >
-                <Shirt className="w-3.5 h-3.5" /> Top
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditingSlot("bottom")}
-                className={`flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                  editingSlot === "bottom"
-                    ? "text-brand border-b-2 border-brand bg-white"
-                    : "text-muted hover:text-ink-2"
-                }`}
-              >
-                <Scissors className="w-3.5 h-3.5" /> Bottom
-              </button>
-            </div>
-
-            <div className="p-4 space-y-4 flex-1">
-
-              {/* Garment picker */}
-              {editingSlot === "top" ? (
-                <div>
-                  <p className="text-[10px] font-bold text-muted uppercase tracking-wider mb-2">Top Garment</p>
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => { setShowTopPicker(!showTopPicker); setShowBottomPicker(false); }}
-                      className="w-full flex items-center justify-between bg-white border border-line rounded-xl px-3 py-2 text-xs font-semibold text-ink hover:border-brand transition"
-                    >
-                      <span>{TOPS_CATALOG.find(g => g.id === topId)?.emoji} {TOPS_CATALOG.find(g => g.id === topId)?.name || topId}</span>
-                      <ChevronDown className="w-3.5 h-3.5 text-muted" />
-                    </button>
-                    {showTopPicker && (
-                      <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-line rounded-xl shadow-xl z-20 py-1 max-h-52 overflow-y-auto">
-                        {TOPS_CATALOG.map(g => (
-                          <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => {
-                              setTopId(g.id);
-                              if (g.id !== currentGarmentId) setTopColors(defaultZones(g.id));
-                              setShowTopPicker(false);
-                            }}
-                            className={`w-full text-left px-3 py-2 text-xs flex items-center gap-2 hover:bg-brand-soft transition ${topId === g.id ? "font-bold text-brand" : "text-ink-2"}`}
-                          >
-                            <span>{g.emoji}</span>
-                            <span>{g.name}</span>
-                            {topId === g.id && <CheckCircle2 className="w-3 h-3 ml-auto text-brand" />}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <p className="text-[10px] font-bold text-muted uppercase tracking-wider mb-2">Bottom Garment</p>
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => { setShowBottomPicker(!showBottomPicker); setShowTopPicker(false); }}
-                      className="w-full flex items-center justify-between bg-white border border-line rounded-xl px-3 py-2 text-xs font-semibold text-ink hover:border-brand transition"
-                    >
-                      <span>{BOTTOMS_CATALOG.find(g => g.id === bottomId)?.emoji} {BOTTOMS_CATALOG.find(g => g.id === bottomId)?.name || bottomId}</span>
-                      <ChevronDown className="w-3.5 h-3.5 text-muted" />
-                    </button>
-                    {showBottomPicker && (
-                      <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-line rounded-xl shadow-xl z-20 py-1">
-                        {BOTTOMS_CATALOG.map(g => (
-                          <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => {
-                              setBottomId(g.id);
-                              if (g.id !== currentGarmentId) setBottomColors(defaultZones(g.id));
-                              setShowBottomPicker(false);
-                            }}
-                            className={`w-full text-left px-3 py-2 text-xs flex items-center gap-2 hover:bg-brand-soft transition ${bottomId === g.id ? "font-bold text-brand" : "text-ink-2"}`}
-                          >
-                            <span>{g.emoji}</span>
-                            <span>{g.name}</span>
-                            {bottomId === g.id && <CheckCircle2 className="w-3 h-3 ml-auto text-brand" />}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Color editor */}
-              <div>
-                <p className="text-[10px] font-bold text-muted uppercase tracking-wider mb-2">
-                  {editingSlot === "top" ? "Top Colors" : "Bottom Colors"}
-                </p>
-
-                {/* Primary color */}
-                <div className="mb-3">
-                  <label className="text-[10px] text-muted font-medium block mb-1">Body / Main</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={activeColors.body || "#062D24"}
-                      onChange={e => setActiveColors(prev => ({ ...prev, body: e.target.value }))}
-                      className="w-8 h-8 rounded-lg border border-line cursor-pointer"
-                    />
-                    <input
-                      type="text"
-                      value={activeColors.body || "#062D24"}
-                      onChange={e => setActiveColors(prev => ({ ...prev, body: e.target.value }))}
-                      className="flex-1 text-[11px] border border-line rounded-lg px-2 py-1 font-mono"
-                    />
-                  </div>
-                </div>
-
-                {/* Accent color */}
-                <div className="mb-3">
-                  <label className="text-[10px] text-muted font-medium block mb-1">
-                    {editingSlot === "top" ? "Collar / Trim" : "Waistband / Yoke"}
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={editingSlot === "top" ? (activeColors.collar || "#0E6E55") : (activeColors.waistband || "#5A88B2")}
-                      onChange={e => setActiveColors(prev => ({
-                        ...prev,
-                        [editingSlot === "top" ? "collar" : "waistband"]: e.target.value,
-                        [editingSlot === "top" ? "collar" : "yoke"]: e.target.value,
-                      }))}
-                      className="w-8 h-8 rounded-lg border border-line cursor-pointer"
-                    />
-                    <input
-                      type="text"
-                      value={editingSlot === "top" ? (activeColors.collar || "#0E6E55") : (activeColors.waistband || "#5A88B2")}
-                      onChange={e => setActiveColors(prev => ({
-                        ...prev,
-                        [editingSlot === "top" ? "collar" : "waistband"]: e.target.value,
-                        [editingSlot === "top" ? "collar" : "yoke"]: e.target.value,
-                      }))}
-                      className="flex-1 text-[11px] border border-line rounded-lg px-2 py-1 font-mono"
-                    />
-                  </div>
-                </div>
-
-                {/* Swatch palette */}
-                <p className="text-[10px] text-muted mb-2">Quick palette</p>
-                <div className="grid grid-cols-6 gap-1.5">
-                  {COLOR_SWATCHES.map(col => (
-                    <button
-                      key={col}
-                      type="button"
-                      onClick={() => setActiveColors(prev => ({ ...prev, body: col }))}
-                      className="w-7 h-7 rounded-lg border border-line hover:scale-110 transition-transform"
-                      style={{ background: col }}
-                      title={col}
-                    />
-                  ))}
-                </div>
+          <PanelSection title="Outfit">
+            {[
+              { slot: "top" as const, name: topName, color: topColors.body || "#062D24", Icon: Shirt },
+              { slot: "bottom" as const, name: bottomName, color: bottomColors.body || "#6B9AC4", Icon: Scissors },
+            ].map(({ slot, name, color, Icon }) => (
+              <div key={slot} className="flex items-center gap-2 bg-card border border-line rounded-lg p-2">
+                <span className="size-6 rounded-md flex items-center justify-center shrink-0" style={{ background: color }} aria-hidden>
+                  <Icon className="size-3 text-white" />
+                </span>
+                <span className="text-xs text-ink truncate flex-1">{name}</span>
+                <Button variant="ghost" size="xs" pressed={editingSlot === slot} onClick={() => setEditingSlot(slot)}>
+                  Edit
+                </Button>
               </div>
-
-              {/* Outfit summary cards */}
-              <div className="pt-2 border-t border-line space-y-2">
-                <p className="text-[10px] font-bold text-muted uppercase tracking-wider">Outfit</p>
-                <div className="flex items-center gap-2 bg-white border border-line rounded-xl p-2 shadow-xs">
-                  <div className="w-6 h-6 rounded-lg flex items-center justify-center text-xs" style={{ background: topColors.body || "#062D24" }}>
-                    <Shirt className="w-3 h-3 text-white" />
-                  </div>
-                  <span className="text-[11px] font-semibold text-ink-2 truncate flex-1">
-                    {TOPS_CATALOG.find(g => g.id === topId)?.name || topId}
-                  </span>
-                  <button type="button" onClick={() => setEditingSlot("top")} className="text-[10px] text-brand font-bold hover:underline">Edit</button>
-                </div>
-                <div className="flex items-center gap-2 bg-white border border-line rounded-xl p-2 shadow-xs">
-                  <div className="w-6 h-6 rounded-lg flex items-center justify-center text-xs" style={{ background: bottomColors.body || "#6B9AC4" }}>
-                    <Scissors className="w-3 h-3 text-white" />
-                  </div>
-                  <span className="text-[11px] font-semibold text-ink-2 truncate flex-1">
-                    {BOTTOMS_CATALOG.find(g => g.id === bottomId)?.name || bottomId}
-                  </span>
-                  <button type="button" onClick={() => setEditingSlot("bottom")} className="text-[10px] text-brand font-bold hover:underline">Edit</button>
-                </div>
-              </div>
-
-              {/* Fit note */}
-              {fitNote && (
-                <div className="bg-brand-soft border border-brand/20 rounded-xl p-3 text-[11px] text-brand font-medium">
-                  <CheckCircle2 className="w-3.5 h-3.5 inline mr-1 text-success" />
-                  {fitNote}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Right panel — 3D viewport */}
-          <div className="flex-1 relative bg-line overflow-hidden flex flex-col">
-            {/* 3D canvas */}
-            <div ref={containerRef} className="flex-1 cursor-grab active:cursor-grabbing" />
-
-            {/* Viewport toolbar overlay */}
-            <div className="absolute left-3 top-3 bg-white/90 backdrop-blur-sm border border-line rounded-xl p-1 flex flex-col gap-1 shadow z-10">
-              <button
-                type="button"
-                title="Reset Camera"
-                onClick={resetCamera}
-                className="w-7 h-7 rounded-lg text-muted hover:text-ink hover:bg-surface-2 flex items-center justify-center transition"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                title={isRotating ? "Pause Turntable" : "Start Turntable"}
-                onClick={() => setIsRotating(!isRotating)}
-                className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${isRotating ? "bg-brand-soft-hover text-brand" : "text-muted hover:bg-surface-2"}`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                title="Lighting"
-                className="w-7 h-7 rounded-lg text-muted hover:text-warning hover:bg-surface-2 flex items-center justify-center transition"
-              >
-                <Sun className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Label overlay */}
-            <div className="absolute right-3 top-3 bg-white/90 border border-line rounded-xl px-3 py-2 shadow z-10">
-              <p className="text-[11px] font-bold text-ink">
-                {TOPS_CATALOG.find(g => g.id === topId)?.name}
-                <span className="text-muted font-normal"> + </span>
-                {BOTTOMS_CATALOG.find(g => g.id === bottomId)?.name}
+            ))}
+            {fitNote && (
+              <p className="flex items-start gap-1.5 text-xs text-brand bg-brand-soft rounded-lg p-2.5">
+                <CheckCircle2 className="size-3.5 shrink-0 mt-px" aria-hidden />
+                {fitNote}
               </p>
-              <p className="text-[10px] text-muted">Outfit Fit Check</p>
-            </div>
-
-            {/* Bottom hint */}
-            <div className="absolute bottom-3 inset-x-3 flex justify-center z-10 pointer-events-none">
-              <div className="bg-black/50 text-white text-[10px] font-medium px-3 py-1.5 rounded-full backdrop-blur-sm">
-                <Sparkles className="w-3 h-3 inline mr-1 text-emerald-400" />
-                Drag to orbit · Scroll to zoom · Both garments render together on mannequin
-              </div>
-            </div>
-          </div>
+            )}
+          </PanelSection>
         </div>
+      </div>
+
+      {/* Right: 3D viewport */}
+      <div className="flex-1 relative bg-surface-2 overflow-hidden flex flex-col">
+        <div ref={containerRef} className="flex-1 cursor-grab active:cursor-grabbing" />
+
+        <div
+          role="toolbar"
+          aria-label="View tools"
+          className="absolute left-3 top-3 bg-card/95 backdrop-blur-sm border border-line rounded-lg p-0.5 flex flex-col gap-0.5 shadow-xs z-10"
+        >
+          <Button variant="ghost" size="icon-sm" onClick={resetCamera} aria-label="Reset camera" title="Reset camera">
+            <RotateCcw aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            pressed={isRotating}
+            onClick={() => setIsRotating(!isRotating)}
+            aria-label="Turntable"
+            title={isRotating ? "Stop turntable" : "Start turntable"}
+          >
+            {isRotating ? <Pause aria-hidden /> : <Play aria-hidden />}
+          </Button>
+        </div>
+
+        <div className="absolute right-3 top-3 bg-card/95 border border-line rounded-lg px-3 py-2 shadow-xs z-10">
+          <p className="text-xs font-medium text-ink">
+            {topName} <span className="text-muted font-normal">+</span> {bottomName}
+          </p>
+        </div>
+
+        <p className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none bg-ink/60 text-white text-xs px-3 py-1.5 rounded-full backdrop-blur-sm whitespace-nowrap">
+          Drag to orbit · scroll to zoom
+        </p>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Colour well + hex text input for one colour. */
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-xs font-medium text-ink-2">{label}</p>
+      <div className="flex items-center gap-2">
+        <input
+          type="color"
+          aria-label={`${label} colour picker`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="size-7 rounded-md border border-line-strong cursor-pointer bg-card p-0.5"
+        />
+        <Input size="sm" aria-label={`${label} hex value`} className="font-mono" value={value} onChange={(e) => onChange(e.target.value)} />
       </div>
     </div>
   );

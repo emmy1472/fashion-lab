@@ -4,21 +4,11 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import {
-  RotateCcw,
-  Sun,
-  Camera,
-  Play,
-  Pause,
-  Sparkles,
-  Maximize2,
-  Box,
-  Layers,
-  Download,
-  Eye,
-  Sliders,
-  Check,
-} from "lucide-react";
+import { Sun, Camera, Play, Pause, Maximize2, Layers, Download, Eye, Sliders, ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { PanelSection } from "@/components/ui/panel-section";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Tabs } from "@/components/ui/tabs";
 import {
   createMannequinPedestal,
   createHumanMannequin,
@@ -589,7 +579,10 @@ export function Live3DPanel({
 
   // 7. Lighting Mode Toggle
   const toggleLighting = () => {
-    const nextMode = lightingMode === "studio" ? "dramatic" : lightingMode === "dramatic" ? "warm" : "studio";
+    applyLighting(lightingMode === "studio" ? "dramatic" : lightingMode === "dramatic" ? "warm" : "studio");
+  };
+
+  const applyLighting = (nextMode: "studio" | "dramatic" | "warm") => {
     setLightingMode(nextMode);
     const { ambient, key, fill, rim } = lightsRef.current;
     if (!ambient || !key || !fill || !rim) return;
@@ -651,260 +644,156 @@ export function Live3DPanel({
     setIsRotating(true);
   };
 
-  return (
-    <div
-      className={`${
-        expanded ? "flex-1 min-w-[360px]" : "w-[295px] xl:w-[315px]"
-      } bg-white flex flex-col h-full select-none shrink-0 relative transition-all`}
-    >
-      {/* Aligned Column Header with 3D View / Render tabs matching mockup */}
-      <div className="h-11 border-b border-line px-4 flex items-center justify-between bg-white z-10 shrink-0">
-        <div className="flex items-center gap-6 h-full">
-          {expanded && onExitExpanded && (
-            <button
-              type="button"
-              onClick={onExitExpanded}
-              className="h-full flex items-center text-xs font-semibold text-muted hover:text-ink border-b-2 border-transparent transition"
-            >
-              2D Design
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setActiveTab("view")}
-            className={`h-full flex items-center text-xs font-bold border-b-2 transition ${
-              activeTab === "view"
-                ? "text-brand border-brand"
-                : "text-muted hover:text-ink-2 border-transparent"
-            }`}
-          >
-            {expanded ? "3D Preview" : "3D View"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("edit3d")}
-            className={`h-full flex items-center gap-1.5 text-xs font-semibold border-b-2 transition ${
-              activeTab === "edit3d"
-                ? "text-brand border-brand font-bold"
-                : "text-muted hover:text-ink-2 border-transparent"
-            }`}
-          >
-            <Sliders className="w-3 h-3" />
-            <span>3D Editor</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("render")}
-            className={`h-full flex items-center text-xs font-semibold border-b-2 transition ${
-              activeTab === "render"
-                ? "text-brand border-brand font-bold"
-                : "text-muted hover:text-ink-2 border-transparent"
-            }`}
-          >
-            Render
-          </button>
-        </div>
+  const toggleWireframe = () => {
+    const next = !isWireframe;
+    setIsWireframe(next);
+    garmentMeshGroupRef.current?.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const m = (child as THREE.Mesh).material as THREE.Material | THREE.Material[];
+        for (const mat of Array.isArray(m) ? m : [m]) {
+          if (mat && "wireframe" in mat) (mat as THREE.MeshStandardMaterial).wireframe = next;
+        }
+      }
+    });
+  };
 
-        {/* 3D Display Mode: No Mannequin / Female / Male */}
-        <div className="flex items-center gap-0.5 bg-surface-2/90 p-0.5 rounded-lg border border-line">
-          <button
-            type="button"
-            onClick={() => setMannequinGender("none")}
-            className={`px-2 py-0.5 rounded text-[10px] font-bold transition ${
-              mannequinGender === "none"
-                ? "bg-brand text-white shadow-2xs"
-                : "text-muted hover:text-ink"
-            }`}
-            title="Clean 3D Garment Mesh (No Mannequin)"
-          >
-            No Mannequin
-          </button>
-          <button
-            type="button"
-            onClick={() => setMannequinGender("female")}
-            className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition flex items-center gap-0.5 ${
-              mannequinGender === "female"
-                ? "bg-brand text-white shadow-2xs"
-                : "text-muted hover:text-ink"
-            }`}
-            title="Female Form"
-          >
-            <span>♀</span>
-            <span>Fem</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMannequinGender("male")}
-            className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition flex items-center gap-0.5 ${
-              mannequinGender === "male"
-                ? "bg-brand text-white shadow-2xs"
-                : "text-muted hover:text-ink"
-            }`}
-            title="Male Form"
-          >
-            <span>♂</span>
-            <span>Male</span>
-          </button>
-        </div>
+  const LIGHTING_PRESETS = [
+    { id: "softbox", name: "Soft studio", mode: "studio" },
+    { id: "runway", name: "Warm runway", mode: "warm" },
+    { id: "cyber", name: "High contrast", mode: "dramatic" },
+  ] as const;
+
+  const CAMERA_ANGLES = [
+    { id: "front", label: "Front" },
+    { id: "perspective", label: "¾" },
+    { id: "back", label: "Back" },
+    { id: "detail", label: "Close-up" },
+    { id: "full", label: "Full" },
+  ] as const;
+
+  return (
+    <section
+      aria-label="3D preview"
+      className={`${
+        expanded ? "flex-1 min-w-[360px]" : "w-[300px] xl:w-[320px]"
+      } bg-card flex flex-col h-full select-none shrink-0 relative`}
+    >
+      <div className="h-11 border-b border-line px-3 flex items-end gap-3 shrink-0">
+        {expanded && onExitExpanded && (
+          <Button variant="ghost" size="xs" className="mb-2" onClick={onExitExpanded}>
+            <ArrowLeft aria-hidden /> 2D
+          </Button>
+        )}
+        <Tabs
+          label="3D panel"
+          className="border-b-0 flex-1"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { value: "view", label: "Preview" },
+            { value: "edit3d", label: "Fit & style", icon: Sliders },
+            { value: "render", label: "Snapshot", icon: Camera },
+          ]}
+        />
       </div>
 
-      {/* Main 3D Viewport */}
       <div className="flex-1 relative bg-surface-2 overflow-hidden">
-        {/* Three.js Canvas Container */}
         <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
-        {/* Top-Left Vertical Pill Strip matching mockup */}
-        <div className="absolute left-3 top-3 bg-white/95 backdrop-blur-xs border border-line/80 rounded-xl p-1 flex flex-col gap-1 shadow-2xs z-10">
-          <button
-            type="button"
-            onClick={() => setActiveTab(activeTab === "edit3d" ? "view" : "edit3d")}
-            title={activeTab === "edit3d" ? "Close 3D Fit Editor" : "Open 3D Fit & Style Editor"}
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
-              activeTab === "edit3d"
-                ? "bg-brand-soft text-brand"
-                : "text-muted hover:text-ink hover:bg-surface-2"
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleResetView}
-            title="Fit View on Garment"
-            className="w-7 h-7 rounded-lg text-muted hover:text-ink hover:bg-surface-2 flex items-center justify-center transition"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
+        {/* View tools */}
+        <div
+          role="toolbar"
+          aria-label="View tools"
+          className="absolute left-3 top-3 bg-card/95 backdrop-blur-xs border border-line rounded-lg p-0.5 flex flex-col gap-0.5 shadow-xs z-10"
+        >
+          <Button variant="ghost" size="icon-sm" onClick={handleResetView} aria-label="Fit garment in view" title="Fit garment in view">
+            <Maximize2 aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            pressed={!showComplementaryOutfit}
             onClick={() => setShowComplementaryOutfit(!showComplementaryOutfit)}
-            title={showComplementaryOutfit ? "Isolate Single Garment (Hide Complementary Pants/Top)" : "Show Full Boutique Outfit"}
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
-              !showComplementaryOutfit
-                ? "bg-brand-soft text-brand"
-                : "text-muted hover:text-ink hover:bg-surface-2"
-            }`}
+            aria-label="Show this garment only"
+            title={showComplementaryOutfit ? "Show this garment only" : "Show full outfit"}
           >
-            <Eye className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
+            <Eye aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            pressed={isRotating}
             onClick={() => setIsRotating(!isRotating)}
-            title={isRotating ? "Pause Turntable" : "Auto-Rotate Turntable"}
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
-              isRotating
-                ? "bg-brand-soft text-brand"
-                : "text-muted hover:text-ink hover:bg-surface-2"
-            }`}
+            aria-label="Turntable"
+            title={isRotating ? "Stop turntable" : "Start turntable"}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
+            {isRotating ? <Pause aria-hidden /> : <Play aria-hidden />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
             onClick={toggleLighting}
-            title={`Studio Lighting (${lightingMode})`}
-            className="w-7 h-7 rounded-lg text-muted hover:text-warning hover:bg-surface-2 flex items-center justify-center transition"
+            aria-label={`Change lighting (now ${lightingMode})`}
+            title={`Lighting: ${lightingMode}`}
           >
-            <Sun className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIsWireframe(!isWireframe);
-              if (garmentMeshGroupRef.current) {
-                garmentMeshGroupRef.current.traverse((child) => {
-                  if ((child as THREE.Mesh).isMesh) {
-                    const m = (child as THREE.Mesh).material;
-                    if (Array.isArray(m)) m.forEach((mat) => ((mat as any).wireframe = !isWireframe));
-                    else if (m) (m as any).wireframe = !isWireframe;
-                  }
-                });
-              }
-            }}
-            title="Toggle Wireframe Mesh"
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
-              isWireframe
-                ? "bg-brand-soft text-brand"
-                : "text-muted hover:text-ink hover:bg-surface-2"
-            }`}
+            <Sun aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            pressed={isWireframe}
+            onClick={toggleWireframe}
+            aria-label="Wireframe"
+            title="Show mesh wireframe"
           >
-            <Layers className="w-3.5 h-3.5" />
-          </button>
+            <Layers aria-hidden />
+          </Button>
         </div>
 
-        {/* Top-Right 3D Cube Badge matching mockup */}
-        <button
-          type="button"
-          onClick={() => setCameraAngle("perspective")}
-          title="3D Perspective View"
-          className="absolute right-3 top-3 w-8 h-8 rounded-xl bg-white/95 border border-line/80 shadow-2xs flex items-center justify-center text-ink-2 hover:text-brand transition z-10"
-        >
-          <Box className="w-4 h-4" />
-        </button>
+        {/* Mannequin */}
+        <SegmentedControl
+          className="absolute right-3 top-3 z-10 bg-card/95 shadow-xs"
+          label="Mannequin"
+          size="sm"
+          value={mannequinGender}
+          onChange={setMannequinGender}
+          options={[
+            { value: "none", label: "No body" },
+            { value: "female", label: "Female" },
+            { value: "male", label: "Male" },
+          ]}
+        />
 
-        {/* Centered Bottom Multi-Angle & Garment Focus Dock */}
-        <div className="absolute inset-x-3 bottom-3 bg-white/95 backdrop-blur-xs border border-line/80 rounded-xl px-2 py-1.5 flex items-center justify-between shadow-2xs z-10">
-          <button
-            type="button"
-            onClick={() => setCameraAngle("front")}
-            title="Front Garment Focus"
-            className="px-2 py-1 rounded-lg text-ink-2 hover:text-ink hover:bg-surface-2 transition text-[10px] font-bold"
-          >
-            1P
-          </button>
-          <button
-            type="button"
-            onClick={() => setCameraAngle("perspective")}
-            title="¾ Garment Angle"
-            className="px-2 py-1 rounded-lg text-ink-2 hover:text-ink hover:bg-surface-2 transition text-[10px] font-bold"
-          >
-            ¾
-          </button>
-          <button
-            type="button"
-            onClick={() => setCameraAngle("back")}
-            title="Back Garment Focus"
-            className="px-2 py-1 rounded-lg text-ink-2 hover:text-ink hover:bg-surface-2 transition text-[10px] font-bold"
-          >
-            BK
-          </button>
-          <button
-            type="button"
-            onClick={() => setCameraAngle("detail")}
-            title="Macro Detail Focus (Fabrics & Stitching)"
-            className="px-2 py-1 rounded-lg text-ink-2 hover:text-ink hover:bg-surface-2 transition text-[10px] font-bold"
-          >
-            DT
-          </button>
-          <button
-            type="button"
-            onClick={() => setCameraAngle("full")}
-            title="Full Body Mannequin"
-            className="px-2 py-1 rounded-lg text-ink-2 hover:text-ink hover:bg-surface-2 transition text-[10px] font-bold"
-          >
-            ALL
-          </button>
-          <button
-            type="button"
-            onClick={handleResetView}
-            title="Re-Center On Garment"
-            className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-2 transition"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
+        {/* Camera angles + snapshot */}
+        <div
+          role="toolbar"
+          aria-label="Camera"
+          className="absolute inset-x-3 bottom-3 bg-card/95 backdrop-blur-xs border border-line rounded-lg p-1 flex items-center gap-0.5 shadow-xs z-10"
+        >
+          {CAMERA_ANGLES.map((a) => (
+            <Button
+              key={a.id}
+              variant="ghost"
+              size="xs"
+              className="flex-1 px-1"
+              onClick={() => setCameraAngle(a.id)}
+              title={`${a.label} view`}
+            >
+              {a.label}
+            </Button>
+          ))}
+          <Button
+            size="icon-sm"
             onClick={handleCaptureSnapshot}
             disabled={isCapturing}
-            title="Capture 3D Render Snapshot"
-            className="w-7 h-7 rounded-lg bg-brand hover:bg-brand-hover text-white flex items-center justify-center shadow-2xs transition"
+            aria-label="Save snapshot as PNG"
+            title="Save snapshot as PNG"
           >
-            <Sparkles className="w-3.5 h-3.5" />
-          </button>
+            <Camera aria-hidden />
+          </Button>
         </div>
       </div>
 
-      {/* Interactive 3D Fit & Style Editor Drawer */}
       {activeTab === "edit3d" && (
         <Fit3DEditor
           fitConfig={fitConfig}
@@ -917,112 +806,69 @@ export function Live3DPanel({
         />
       )}
 
-      {/* Render Showroom Modal Drawer if activeTab === "render" */}
       {activeTab === "render" && (
-        <div className="absolute inset-0 top-11 bg-white/95 backdrop-blur-md p-5 flex flex-col justify-between z-20 animate-in fade-in">
-          <div className="space-y-4">
-            <div>
-              <h4 className="text-xs font-bold text-ink uppercase tracking-wider flex items-center gap-1.5 mb-1">
-                <Sparkles className="w-4 h-4 text-brand" />
-                Showroom Studio
-              </h4>
-              <p className="text-xs text-muted">
-                Generate high-resolution product photography with raytraced lighting presets.
-              </p>
-            </div>
+        <div className="absolute inset-0 top-11 bg-card/95 backdrop-blur-md p-4 flex flex-col justify-between z-20">
+          <div>
+            <p className="text-xs text-ink-2 mb-4">
+              Set up the lighting and mannequin, then save the 3D view as an image.
+            </p>
 
-            {/* Presets */}
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold text-ink-2">Lighting Setup</span>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: "softbox", name: "Softbox Studio", icon: "💡" },
-                  { id: "runway", name: "Runway Catwalk", icon: "✨" },
-                  { id: "cyber", name: "High Contrast", icon: "⚡" },
-                ].map((p) => (
-                  <button
+            <PanelSection title="Lighting">
+              <div className="grid grid-cols-3 gap-1.5">
+                {LIGHTING_PRESETS.map((p) => (
+                  <Button
                     key={p.id}
-                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    pressed={renderPreset === p.id}
                     onClick={() => {
-                      setRenderPreset(p.id as any);
-                      toggleLighting();
+                      setRenderPreset(p.id);
+                      applyLighting(p.mode);
                     }}
-                    className={`p-2 rounded-xl border text-center transition ${
-                      renderPreset === p.id
-                        ? "border-brand bg-brand-soft text-brand font-bold ring-2 ring-brand/20"
-                        : "border-line text-ink-2 hover:border-line-strong"
-                    }`}
                   >
-                    <div className="text-base mb-0.5">{p.icon}</div>
-                    <div className="text-[10px] leading-tight">{p.name}</div>
-                  </button>
+                    {p.name}
+                  </Button>
                 ))}
               </div>
-            </div>
+            </PanelSection>
 
-            {/* Mannequin Form & Finish */}
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold text-ink-2">Mannequin Form</span>
-              <div className="grid grid-cols-3 gap-2">
+            <PanelSection title="Mannequin finish">
+              <div className="grid grid-cols-2 gap-1.5">
                 {[
-                  { id: "slate", name: "Matte Slate", sub: "Boutique Grey" },
-                  { id: "alabaster", name: "Matte White", sub: "Clean Gallery" },
-                  { id: "charcoal", name: "Obsidian", sub: "Satin Charcoal" },
-                  { id: "linen", name: "Tailor Linen", sub: "Atelier Canvas" },
+                  { id: "slate", name: "Slate grey" },
+                  { id: "alabaster", name: "Matte white" },
+                  { id: "charcoal", name: "Charcoal" },
+                  { id: "linen", name: "Linen" },
                 ].map((f) => (
-                  <button
+                  <Button
                     key={f.id}
-                    type="button"
-                    onClick={() => setMannequinFinish(f.id as any)}
-                    className={`p-2 rounded-xl border text-center transition ${
-                      mannequinFinish === f.id
-                        ? "border-brand bg-brand-soft text-brand font-bold ring-2 ring-brand/20"
-                        : "border-line text-ink-2 hover:border-line-strong"
-                    }`}
+                    variant="secondary"
+                    size="xs"
+                    pressed={mannequinFinish === f.id}
+                    onClick={() => setMannequinFinish(f.id as MannequinFinish)}
                   >
-                    <div className="text-[10.5px] font-bold">{f.name}</div>
-                    <div className="text-[8.5px] text-muted">{f.sub}</div>
-                  </button>
+                    {f.name}
+                  </Button>
                 ))}
               </div>
-            </div>
+              {mannequinGender === "none" && (
+                <p className="text-xs text-muted">Choose Female or Male above to show a mannequin.</p>
+              )}
+            </PanelSection>
 
-            {/* Render details */}
-            <div className="p-3 bg-surface rounded-xl border border-line space-y-1.5 text-xs">
-              <div className="flex justify-between text-muted">
-                <span>Output Resolution</span>
-                <span className="font-bold text-ink">4096 x 4096 (4K)</span>
-              </div>
-              <div className="flex justify-between text-muted">
-                <span>Color Space</span>
-                <span className="font-bold text-ink">ACES Filmic</span>
-              </div>
-              <div className="flex justify-between text-muted">
-                <span>Format</span>
-                <span className="font-bold text-ink">PNG with Alpha</span>
-              </div>
-            </div>
+            <p className="text-xs text-muted mt-4">Saves a PNG of the 3D view at its current size.</p>
           </div>
 
           <div className="space-y-2">
-            <button
-              type="button"
-              onClick={handleCaptureSnapshot}
-              className="w-full bg-brand hover:bg-brand-hover text-white py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs"
-            >
-              <Download className="w-4 h-4" />
-              <span>Export Showroom Render</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("view")}
-              className="w-full bg-surface-2 hover:bg-line text-ink-2 py-2 rounded-xl text-xs font-semibold transition"
-            >
-              Return to 3D Viewport
-            </button>
+            <Button className="w-full" onClick={handleCaptureSnapshot} disabled={isCapturing}>
+              <Download aria-hidden /> {isCapturing ? "Saving…" : "Save snapshot"}
+            </Button>
+            <Button variant="ghost" size="sm" className="w-full" onClick={() => setActiveTab("view")}>
+              Back to preview
+            </Button>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

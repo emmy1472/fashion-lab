@@ -5,7 +5,6 @@ import {
   Play,
   Pause,
   RotateCcw,
-  X,
   Scissors,
   PenTool,
   Link2,
@@ -17,8 +16,10 @@ import {
   Layers,
   Box,
   Sliders,
-  Award,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { renderSVG } from "@/lib/studio/render.js";
 import { DEFAULT_SCRATCH_CONFIG } from "@/lib/studio/garments.js";
 import { ScratchConfig } from "./AssetsRail";
@@ -569,378 +570,234 @@ export function ScratchDemoModal({
     setIsPlaying(true);
   };
 
+  const STEP_PILLS = [
+    { id: 0, label: "Shape", icon: Sliders },
+    { id: 1, label: "Cut", icon: Scissors },
+    { id: 2, label: "Join", icon: Link2 },
+    { id: 3, label: "Draw", icon: PenTool },
+    { id: 4, label: "Style", icon: Layers },
+    { id: 5, label: "3D", icon: Box },
+  ];
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 select-none animate-in fade-in">
-      <div className="bg-[#0B1411] text-white rounded-2xl border border-brand/25 shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh]">
-        {/* Top Masterclass Header */}
-        <div className="px-6 py-3.5 border-b border-white/10 flex items-center justify-between bg-[#0E1B17]">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-success to-brand text-brand-strong flex items-center justify-center shadow-md">
-              <Award className="w-4 h-4 stroke-[2.5]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold tracking-tight text-white">
-                  FASHION-LAB Studio Masterclass
-                </h3>
-                <span className="text-[9px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-success/20 text-[#34D399] border border-success/30">
-                  6 Expert Modules · 48s
-                </span>
-              </div>
-              <p className="text-[11px] text-emerald-100/60">
-                Complete visual guide to sloper drafting, laser cutting, pattern joining, symmetry CAD, and 3D cloth simulation
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-muted hover:text-white hover:bg-white/10 transition cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* 6-Module Navigation Tabs */}
-        <div className="grid grid-cols-6 border-b border-white/10 bg-[#0D1814] px-3 pt-1.5 gap-1 shrink-0">
-          {CHAPTERS.map((chap) => {
-            const isCurrent = activeChapter.id === chap.id;
-            const isDone = time >= chap.end;
-            return (
-              <button
-                key={chap.id}
-                type="button"
-                onClick={() => jumpToChapter(chap.id)}
-                className={`pb-2 px-2 pt-1 rounded-t-lg text-left border-b-2 transition cursor-pointer ${
-                  isCurrent
-                    ? "border-success bg-white/5 text-white"
-                    : isDone
-                    ? "border-brand/40 text-emerald-300/80 hover:text-white"
-                    : "border-transparent text-muted hover:text-gray-200"
-                }`}
-              >
-                <div className="flex items-center justify-between mb-0.5">
-                  <span className="text-[9px] font-semibold uppercase tracking-wider text-success">
-                    Module {chap.code}
-                  </span>
-                  {isDone && <CheckCircle2 className="w-3 h-3 text-success" />}
-                </div>
-                <span className="text-[10.5px] font-bold block truncate">
-                  {chap.title}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Main Split Body: Left Cinema Stage + Right Expert Mastery Playbook */}
-        <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-[390px]">
-          {/* Left: Real-Time Production Engine Cinema Stage */}
-          <div className="flex-1 relative bg-[radial-gradient(circle_at_center,#132A23_0%,#08100E_100%)] flex flex-col justify-between overflow-hidden p-4">
-            {/* Subtle Blueprint Grid Overlay */}
-            <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(16,185,129,0.05)_1px,transparent_1px),linear-gradient(to_bottom,rgba(16,185,129,0.05)_1px,transparent_1px)] bg-[size:28px_28px] pointer-events-none" />
-
-            {/* Top HUD Overlay Bar inside Video */}
-            <div className="relative z-10 flex items-center justify-between">
-              <div className="flex items-center gap-2 bg-black/55 backdrop-blur-md border border-white/10 rounded-xl px-3 py-1.5">
-                <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
-                <span className="text-[10px] font-semibold tracking-wider text-emerald-300 uppercase">
-                  {activeChapter.toolBadge}
-                </span>
-              </div>
-
-              {/* Simulated Active Studio Tool Pill */}
-              <div className="flex items-center gap-1 bg-black/55 backdrop-blur-md border border-white/10 rounded-xl p-1 text-[10px] font-bold">
-                {[
-                  { id: 0, label: "1. Shape", icon: Sliders },
-                  { id: 1, label: "2. Cut", icon: Scissors },
-                  { id: 2, label: "3. Join", icon: Link2 },
-                  { id: 3, label: "4. Draw", icon: PenTool },
-                  { id: 4, label: "5. Style", icon: Layers },
-                  { id: 5, label: "6. 3D", icon: Box },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  const active = activeChapter.id === item.id;
-                  return (
-                    <div
-                      key={item.id}
-                      className={`flex items-center gap-1 px-2 py-0.5 rounded-lg transition ${
-                        active
-                          ? "bg-success text-brand-strong font-semibold shadow-xs"
-                          : "text-muted"
-                      }`}
-                    >
-                      <Icon className="w-3 h-3" />
-                      <span>{item.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Center Dual Viewport: Real 2D Production CAD + Synchronized 3D / Back Turnaround */}
-            <div className="relative z-10 flex-1 flex items-center justify-center gap-6 my-1 overflow-hidden">
-              {/* Primary 2D CAD Blueprint Stage (Powered by Real renderSVG) */}
-              <div className="relative w-[245px] h-[285px] bg-white/95 rounded-2xl border border-brand/40 shadow-2xl flex items-center justify-center p-2 overflow-hidden">
-                <div className="absolute top-2 left-2.5 text-[9px] font-semibold uppercase tracking-wider text-brand bg-brand-soft px-2 py-0.5 rounded-md border border-brand/20">
-                  {demoRenderState.sc.explodeAmount > 10
-                    ? `Exploded Cut Sloper (${demoRenderState.sc.explodeAmount}%)`
-                    : "2D Pattern & Croquis"}
-                </div>
-
-                <div
-                  className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
-                  dangerouslySetInnerHTML={{ __html: demoRenderState.frontSvg }}
-                />
-
-                {/* Animated Laser Cut Overlay during Module 2 */}
-                {activeChapter.id === 1 && (
-                  <svg
-                    viewBox="0 0 600 700"
-                    className="absolute inset-0 w-full h-full pointer-events-none"
-                  >
-                    <line
-                      x1="135"
-                      y1="295"
-                      x2={135 + 330 * Math.min(1, localT * 1.4)}
-                      y2={
-                        localT < 0.35
-                          ? 295
-                          : 295 + 65 * Math.sin(Math.min(1, localT * 1.4) * Math.PI)
-                      }
-                      stroke="#EF4444"
-                      strokeWidth="4"
-                      strokeDasharray="10 6"
-                    />
-                    <circle
-                      cx={135 + 330 * Math.min(1, localT * 1.4)}
-                      cy={
-                        localT < 0.35
-                          ? 295
-                          : 295 + 65 * Math.sin(Math.min(1, localT * 1.4) * Math.PI)
-                      }
-                      r="8"
-                      fill="#EF4444"
-                      stroke="#FFFFFF"
-                      strokeWidth="2.5"
-                    />
-                  </svg>
-                )}
-
-                {/* Symmetry Axis Overlay during Module 4 */}
-                {activeChapter.id === 3 && (
-                  <div className="absolute inset-y-3 left-1/2 -translate-x-1/2 border-l-2 border-dashed border-success pointer-events-none" />
-                )}
-              </div>
-
-              {/* Secondary Live 3D Drape & Back Turnaround Preview Card */}
-              <div className="relative w-[195px] h-[285px] bg-[#0F221C] rounded-2xl border border-brand/30 shadow-xl flex flex-col items-center justify-between p-3 overflow-hidden">
-                <div className="w-full flex items-center justify-between">
-                  <span className="text-[9px] font-semibold uppercase tracking-wider text-emerald-300">
-                    3D Cloth & Back Spec
-                  </span>
-                  <span className="text-[8.5px] font-bold text-white/70 bg-white/10 px-1.5 py-0.5 rounded">
-                    360° Sync
-                  </span>
-                </div>
-
-                <div
-                  style={{
-                    transform:
-                      activeChapter.id === 5
-                        ? `rotateY(${Math.round(Math.sin(localT * Math.PI * 2) * 22)}deg) scale(1.04)`
-                        : "none",
-                  }}
-                  className="w-full flex-1 flex items-center justify-center transition-transform duration-150 [&>svg]:w-full [&>svg]:h-full drop-shadow-[0_12px_20px_rgba(0,0,0,0.6)]"
-                  dangerouslySetInnerHTML={{
-                    __html:
-                      activeChapter.id === 5 && localT > 0.45
-                        ? demoRenderState.backSvg
-                        : demoRenderState.frontSvg,
-                  }}
-                />
-
-                <div className="w-full bg-black/40 rounded-lg px-2.5 py-1.5 border border-white/10 flex items-center justify-between text-[9px]">
-                  <span className="text-line-strong font-medium">Mesh Density</span>
-                  <span className="text-[#34D399] font-semibold">
-                    123.5K Vertices
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Teleprompter Caption Bar */}
-            <div className="relative z-10 bg-black/75 backdrop-blur-md border border-white/15 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3">
-              <p className="text-xs font-medium text-emerald-50 leading-relaxed">
-                {activeChapter.caption}
-              </p>
-              <span className="text-[10px] font-semibold text-[#34D399] shrink-0 bg-success/15 px-2.5 py-1 rounded-lg border border-success/30">
-                Module {activeChapter.code} / 06
+    <Dialog
+      onClose={onClose}
+      title="Studio tutorial"
+      description={`${CHAPTERS.length} short lessons · ${TOTAL_DURATION} seconds`}
+      className="max-w-5xl max-h-[92vh]"
+      bodyClassName="flex flex-col overflow-hidden select-none"
+    >
+      {/* Lessons */}
+      <div role="tablist" aria-label="Lessons" className="grid grid-cols-3 md:grid-cols-6 border-b border-line px-3 gap-1 shrink-0">
+        {CHAPTERS.map((chap) => {
+          const isCurrent = activeChapter.id === chap.id;
+          const isDone = time >= chap.end;
+          return (
+            <button
+              key={chap.id}
+              type="button"
+              role="tab"
+              aria-selected={isCurrent}
+              onClick={() => jumpToChapter(chap.id)}
+              className={`-mb-px py-2 px-1.5 text-left border-b-2 transition-colors cursor-pointer ${
+                isCurrent ? "border-brand text-ink" : "border-transparent text-ink-2 hover:text-ink"
+              }`}
+            >
+              <span className="flex items-center justify-between text-xs text-muted">
+                Lesson {chap.code}
+                {isDone && <CheckCircle2 className="size-3 text-success" aria-label="watched" />}
               </span>
+              <span className={`block text-xs truncate ${isCurrent ? "font-semibold" : ""}`}>{chap.title}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-[390px]">
+        {/* Player stage (intentionally dark, like a video) */}
+        <div className="flex-1 relative bg-sidebar text-white flex flex-col justify-between overflow-hidden p-4">
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 bg-black/40 rounded-lg px-2.5 py-1 text-xs">
+              <span className="size-1.5 rounded-full bg-success" aria-hidden />
+              {activeChapter.toolBadge}
+            </span>
+            <div className="hidden md:flex items-center gap-0.5 bg-black/40 rounded-lg p-0.5 text-xs" aria-hidden>
+              {STEP_PILLS.map((item) => {
+                const Icon = item.icon;
+                const active = activeChapter.id === item.id;
+                return (
+                  <span
+                    key={item.id}
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-md ${active ? "bg-card text-ink font-medium" : "text-white/60"}`}
+                  >
+                    <Icon className="size-3" />
+                    {item.label}
+                  </span>
+                );
+              })}
             </div>
           </div>
 
-          {/* Right: Expert Designer Playbook & Direct "Try This Module" Action */}
-          <div className="w-full lg:w-[325px] bg-[#0F1D18] border-l border-white/10 p-4 flex flex-col justify-between shrink-0">
-            <div className="space-y-3">
-              <div>
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-success">
-                  Module {activeChapter.code} · Expert Playbook
-                </span>
-                <h4 className="text-sm font-semibold text-white mt-0.5">
-                  {activeChapter.title}
-                </h4>
-                <p className="text-[11px] text-muted">
-                  {activeChapter.subtitle}
-                </p>
-              </div>
-
-              {/* 3 Key Expert Techniques */}
-              <div className="space-y-2">
-                {activeChapter.expertKeys.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="p-2.5 rounded-xl bg-white/5 border border-white/10 space-y-0.5"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-4 h-4 rounded-full bg-success/20 text-[#34D399] text-[9.5px] font-semibold flex items-center justify-center shrink-0">
-                        {idx + 1}
-                      </span>
-                      <span className="text-[11px] font-bold text-white">
-                        {item.label}
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-line-strong leading-relaxed pl-5">
-                      {item.detail}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {/* Pro Tip Box */}
-              <div className="p-2.5 rounded-xl bg-brand-strong/90 border border-success/30">
-                <span className="text-[9.5px] font-semibold uppercase tracking-wider text-[#34D399] block mb-0.5">
-                  ★ Atelier Pro Tip
-                </span>
-                <p className="text-[10px] text-emerald-100/90 leading-relaxed">
-                  {activeChapter.proTip}
-                </p>
-              </div>
-            </div>
-
-            {/* Interactive "Practice This Module Now" Button */}
-            <div className="pt-3 border-t border-white/10 space-y-2">
-              {onTryModule && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onTryModule(activeChapter.tryAction);
-                  }}
-                  className="w-full py-2 px-3 rounded-xl bg-success hover:bg-[#34D399] text-brand-strong font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-md cursor-pointer"
-                >
-                  <span>{activeChapter.tryAction.label}</span>
-                  <ChevronRight className="w-4 h-4 stroke-[2.5]" />
-                </button>
+          <div className="relative z-10 flex-1 flex items-center justify-center gap-6 my-2 overflow-hidden">
+            <div className="relative w-[245px] h-[285px] bg-card rounded-xl shadow-2xl flex items-center justify-center p-2 overflow-hidden">
+              <Badge tone="brand" className="absolute top-2 left-2">
+                {demoRenderState.sc.explodeAmount > 10 ? `Pieces separated ${demoRenderState.sc.explodeAmount}%` : "2D pattern"}
+              </Badge>
+              <div
+                className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
+                dangerouslySetInnerHTML={{ __html: demoRenderState.frontSvg }}
+              />
+              {activeChapter.id === 1 && (
+                <svg viewBox="0 0 600 700" className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden>
+                  <line
+                    x1="135"
+                    y1="295"
+                    x2={135 + 330 * Math.min(1, localT * 1.4)}
+                    y2={localT < 0.35 ? 295 : 295 + 65 * Math.sin(Math.min(1, localT * 1.4) * Math.PI)}
+                    stroke="#EF4444"
+                    strokeWidth="4"
+                    strokeDasharray="10 6"
+                  />
+                  <circle
+                    cx={135 + 330 * Math.min(1, localT * 1.4)}
+                    cy={localT < 0.35 ? 295 : 295 + 65 * Math.sin(Math.min(1, localT * 1.4) * Math.PI)}
+                    r="8"
+                    fill="#EF4444"
+                    stroke="#FFFFFF"
+                    strokeWidth="2.5"
+                  />
+                </svg>
+              )}
+              {activeChapter.id === 3 && (
+                <div className="absolute inset-y-3 left-1/2 -translate-x-1/2 border-l-2 border-dashed border-success pointer-events-none" />
               )}
             </div>
+
+            <div className="relative w-[195px] h-[285px] bg-black/30 rounded-xl flex flex-col items-center justify-between p-3 overflow-hidden">
+              <span className="self-start text-xs text-white/70">3D and back view</span>
+              <div
+                style={{
+                  transform:
+                    activeChapter.id === 5 ? `rotateY(${Math.round(Math.sin(localT * Math.PI * 2) * 22)}deg) scale(1.04)` : "none",
+                }}
+                className="w-full flex-1 flex items-center justify-center transition-transform duration-150 [&>svg]:w-full [&>svg]:h-full drop-shadow-[0_12px_20px_rgba(0,0,0,0.6)]"
+                dangerouslySetInnerHTML={{
+                  __html: activeChapter.id === 5 && localT > 0.45 ? demoRenderState.backSvg : demoRenderState.frontSvg,
+                }}
+              />
+            </div>
           </div>
+
+          <p aria-live="polite" className="relative z-10 bg-black/50 rounded-lg px-4 py-2.5 text-sm text-white/90">
+            {activeChapter.caption}
+          </p>
         </div>
 
-        {/* Bottom Video Transport & "Auto-Build on My Canvas" Bar */}
-        <div className="px-6 py-3 bg-[#0E1B17] border-t border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2 flex-1 min-w-[260px]">
-            <button
-              type="button"
-              onClick={() => jumpToChapter(activeChapter.id - 1)}
-              title="Previous Module"
-              className="p-1.5 rounded-lg border border-white/15 text-line-strong hover:text-white hover:bg-white/10 transition cursor-pointer"
-            >
-              <SkipBack className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsPlaying((p) => !p)}
-              className="w-8 h-8 rounded-lg bg-success hover:bg-[#34D399] text-brand-strong flex items-center justify-center transition cursor-pointer"
-            >
-              {isPlaying ? (
-                <Pause className="w-4 h-4 fill-current" />
-              ) : (
-                <Play className="w-4 h-4 fill-current" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => jumpToChapter(activeChapter.id + 1)}
-              title="Next Module"
-              className="p-1.5 rounded-lg border border-white/15 text-line-strong hover:text-white hover:bg-white/10 transition cursor-pointer"
-            >
-              <SkipForward className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
+        {/* Lesson notes */}
+        <aside aria-label="Lesson notes" className="w-full lg:w-[320px] border-l border-line p-4 flex flex-col justify-between shrink-0 overflow-y-auto">
+          <div className="space-y-3">
+            <div>
+              <p className="text-xs text-muted">Lesson {activeChapter.code} of {String(CHAPTERS.length).padStart(2, "0")}</p>
+              <h3 className="text-sm font-semibold text-ink mt-0.5">{activeChapter.title}</h3>
+              <p className="text-xs text-ink-2">{activeChapter.subtitle}</p>
+            </div>
+            <ol className="space-y-2">
+              {activeChapter.expertKeys.map((item, idx) => (
+                <li key={idx} className="p-2.5 rounded-lg bg-surface border border-line">
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                    <span className="size-4 rounded-full bg-brand-soft text-brand text-xs flex items-center justify-center shrink-0">
+                      {idx + 1}
+                    </span>
+                    {item.label}
+                  </p>
+                  <p className="text-xs text-ink-2 mt-0.5 pl-5">{item.detail}</p>
+                </li>
+              ))}
+            </ol>
+            <div className="p-2.5 rounded-lg bg-accent-soft border border-accent/30">
+              <p className="text-xs font-medium text-ink">Tip</p>
+              <p className="text-xs text-ink-2 mt-0.5">{activeChapter.proTip}</p>
+            </div>
+          </div>
+          {onTryModule && (
+            <Button
+              className="w-full mt-4"
               onClick={() => {
-                setTime(0);
-                setIsPlaying(true);
+                onClose();
+                onTryModule(activeChapter.tryAction);
               }}
-              title="Restart Masterclass"
-              className="p-1.5 rounded-lg border border-white/15 text-line-strong hover:text-white hover:bg-white/10 transition cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
+              {activeChapter.tryAction.label} <ChevronRight aria-hidden />
+            </Button>
+          )}
+        </aside>
+      </div>
 
-            {/* Speed Toggle (1x / 1.5x) */}
-            <button
-              type="button"
-              onClick={() => setSpeed((s) => (s === 1 ? 1.5 : 1))}
-              className="px-2 py-1 rounded-lg border border-white/15 text-[10px] font-semibold text-emerald-300 hover:bg-white/10 transition cursor-pointer"
+      {/* Transport */}
+      <div className="px-4 py-3 border-t border-line flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 flex-1 min-w-[280px]">
+          <Button variant="ghost" size="icon-sm" onClick={() => jumpToChapter(activeChapter.id - 1)} aria-label="Previous lesson">
+            <SkipBack aria-hidden />
+          </Button>
+          <Button size="icon" onClick={() => setIsPlaying((p) => !p)} aria-label={isPlaying ? "Pause" : "Play"}>
+            {isPlaying ? <Pause className="fill-current" aria-hidden /> : <Play className="fill-current" aria-hidden />}
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => jumpToChapter(activeChapter.id + 1)} aria-label="Next lesson">
+            <SkipForward aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => {
+              setTime(0);
+              setIsPlaying(true);
+            }}
+            aria-label="Restart"
+          >
+            <RotateCcw aria-hidden />
+          </Button>
+          <Button
+            variant="secondary"
+            size="xs"
+            className="font-mono"
+            onClick={() => setSpeed((s) => (s === 1 ? 1.5 : 1))}
+            aria-label={`Playback speed ${speed}×`}
+          >
+            {speed}×
+          </Button>
+          <input
+            type="range"
+            aria-label="Position"
+            min={0}
+            max={TOTAL_DURATION}
+            step={0.1}
+            value={time}
+            onChange={(e) => setTime(Number(e.target.value))}
+            className="flex-1 h-1.5 accent-brand cursor-pointer"
+          />
+          <span className="text-xs font-mono text-ink-2 tabular-nums">
+            {formatSec(time)} / {formatSec(TOTAL_DURATION)}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {onRunLiveOnCanvas && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                onClose();
+                onRunLiveOnCanvas();
+              }}
             >
-              {speed}x
-            </button>
-
-            {/* Scrubber Timeline */}
-            <input
-              type="range"
-              min={0}
-              max={TOTAL_DURATION}
-              step={0.1}
-              value={time}
-              onChange={(e) => setTime(Number(e.target.value))}
-              className="flex-1 h-1.5 accent-success cursor-pointer"
-            />
-            <span className="text-[11px] font-bold text-muted tabular-nums">
-              {formatSec(time)} / 0:48
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {onRunLiveOnCanvas && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onRunLiveOnCanvas();
-                }}
-                className="flex items-center gap-1.5 bg-white/10 hover:bg-white/15 text-[#34D399] border border-success/40 text-xs font-bold px-3.5 py-2 rounded-xl transition cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Auto-Build Demo on My Canvas</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="bg-white hover:bg-surface-2 text-ink text-xs font-semibold px-4 py-2 rounded-xl transition cursor-pointer"
-            >
-              Close Masterclass
-            </button>
-          </div>
+              <Sparkles aria-hidden /> Build it on my canvas
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Close
+          </Button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

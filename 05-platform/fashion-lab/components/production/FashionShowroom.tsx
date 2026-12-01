@@ -13,8 +13,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { emptyGarment, swapInPhysicsDrape, type DrapeStatus } from '@/lib/production/cloth/physicsDrape';
+import { DrapeStatusBadge } from './DrapeStatusBadge';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   ShoppingBag,
   Sparkles,
@@ -39,10 +40,16 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useGarmentProject, garmentStore } from '@/lib/production/store';
-import { generatePatternMesh } from '@/lib/production/meshing';
-import { createClothSimulation, AvatarCollider } from '@/lib/production/clothSolver';
-import { createHumanMannequin } from '@/components/studio/garment3DBuilder';
-import { createCalibratedFabricMaterial } from '@/lib/production/fabricTextureEngine';
+import {
+  createBodyModel,
+  createFittedTee,
+  createMannequin,
+  createStylingTrousers,
+  disposeObject,
+  teeSpecFromPattern,
+  type MannequinStyle,
+} from '@/lib/production/avatar3d';
+import { useThreeStage, type ThreeStage } from './useThreeStage';
 import { TechPackModal } from './TechPackModal';
 import { projectHref } from '@/lib/production/stages';
 import { PageHeader } from '@/components/ui/page-header';
@@ -73,14 +80,6 @@ export function FashionShowroom() {
   const [retailPrice, setRetailPrice] = useState(185);
   const [orderPlaced, setOrderPlaced] = useState(false);
 
-  // Three.js Viewport
-  const sceneRef = useRef<THREE.Scene | null>(null);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
-  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const controlsRef = useRef<OrbitControls | null>(null);
-  const garmentMeshRef = useRef<THREE.Mesh | null>(null);
-  const simRef = useRef<any>(null);
-
   // Cost & Production Analytics
   const fabricCostPerMeter = 14.50;
   const fabricMetersUsed = project.cuttingPlan.totalLengthMm / 1000;
@@ -90,210 +89,56 @@ export function FashionShowroom() {
   const totalProductionCost = Math.round((estimatedFabricCost + trimsCost + cuttingSewingCost) * 100) / 100;
   const grossMarginPercent = Math.round(((retailPrice - totalProductionCost) / retailPrice) * 100);
 
-  // Initialize 3D Turntable
+  // 3D turntable: same body + fitted garment as the fitting room
+  // ?display=dress-form deep-links the dress form (the showroom only renders client-side)
+  const [display, setDisplay] = useState<MannequinStyle>(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('display') === 'dress-form'
+      ? 'dress-form'
+      : 'boutique'
+  );
+  const stageRef = useThreeStage(containerRef, { background: '#F2EFE9' });
+  const framedStageRef = useRef<ThreeStage | null>(null);
+  const [drape, setDrape] = useState<DrapeStatus>({ state: 'off' });
+
   useEffect(() => {
-    if (!containerRef.current) return;
-
-    const width = containerRef.current.clientWidth || 600;
-    const height = containerRef.current.clientHeight || 550;
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#F7F5F0'); // Atelier Warm Ivory
-    sceneRef.current = scene;
-
-    const camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 50);
-    camera.position.set(0, 0.95, 2.05);
-    cameraRef.current = camera;
-
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
+    const stage = stageRef.current;
+    if (!stage) return;
+    const body = createBodyModel(project.bodyProfile, { pose: 'relaxed' });
+    const root = new THREE.Group();
+    root.add(createMannequin(body, { style: display, finish: 'gloss-white' }));
+    const garment =
+      project.patternSource === 'custom' || !project.patternPieces.length
+        ? emptyGarment()
+        : createFittedTee(body, teeSpecFromPattern(project.patternPieces, project.bodyProfile), project.fabric);
+    root.add(garment.group);
+    if (display === 'boutique') root.add(createStylingTrousers(body));
+    stage.content.add(root);
+    const stopDrape = swapInPhysicsDrape({
+      root,
+      placeholder: garment,
+      body,
+      profile: project.bodyProfile,
+      pose: 'relaxed',
+      pieces: project.patternPieces,
+      relationships: project.sewingRelationships,
+      placements: project.piecePlacements,
+      fabric: project.fabric,
+      viewMode: () => 'fabric',
+      onGarment: () => {},
+      onStatus: setDrape,
     });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.LinearToneMapping;
-    rendererRef.current = renderer;
-
-    while (containerRef.current.firstChild) {
-      containerRef.current.removeChild(containerRef.current.firstChild);
+    stage.controls.autoRotate = true;
+    stage.controls.autoRotateSpeed = 1.2;
+    if (framedStageRef.current !== stage) {
+      stage.frame(body.height, 'full', 0.35);
+      framedStageRef.current = stage;
     }
-    containerRef.current.appendChild(renderer.domElement);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 1.4;
-    controls.target.set(0, 0.85, 0);
-    controls.minDistance = 1.2;
-    controls.maxDistance = 3.8;
-    controlsRef.current = controls;
-
-    // Editorial Studio Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.76);
-    scene.add(ambientLight);
-
-    const keyLight = new THREE.DirectionalLight(0xfffbf5, 0.65);
-    keyLight.position.set(2.2, 3.8, 2.6);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 2048;
-    keyLight.shadow.mapSize.height = 2048;
-    scene.add(keyLight);
-
-    const fillLight = new THREE.DirectionalLight(0xe9e5dc, 0.35);
-    fillLight.position.set(-2.8, 1.8, 2.2);
-    scene.add(fillLight);
-
-    const rimLight = new THREE.DirectionalLight(0xffffff, 0.35);
-    rimLight.position.set(0, 3.2, -3.2);
-    scene.add(rimLight);
-
-    // Floor Shadow Catcher & Pedestal
-    const floorGeo = new THREE.PlaneGeometry(8, 8);
-    const floorMat = new THREE.ShadowMaterial({ opacity: 0.12 });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.55;
-    floor.receiveShadow = true;
-    scene.add(floor);
-
-    const pedestalGeo = new THREE.RingGeometry(0.38, 0.395, 64);
-    const pedestalMat = new THREE.MeshBasicMaterial({ color: 0xB99B70, opacity: 0.45, transparent: true, side: THREE.DoubleSide });
-    const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
-    pedestal.rotation.x = -Math.PI / 2;
-    pedestal.position.y = -0.548;
-    scene.add(pedestal);
-
-    // Add Mannequin (Atelier Linen Tailor's Form)
-    const mannequin = createHumanMannequin("male", "Tops", "linen");
-    scene.add(mannequin);
-
-    // Dynamic ResizeObserver
-    const resizeObserver = new ResizeObserver(() => {
-      if (!containerRef.current || !renderer || !camera) return;
-      const w = containerRef.current.clientWidth || 600;
-      const h = containerRef.current.clientHeight || 520;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    });
-    resizeObserver.observe(containerRef.current);
-
     return () => {
-      resizeObserver.disconnect();
-      renderer.dispose();
+      stopDrape();
+      stage.content.remove(root);
+      disposeObject(root);
     };
-  }, []);
-
-  // Build Cloth Simulation Mesh
-  useEffect(() => {
-    if (!sceneRef.current) return;
-
-    const pieceMeshes = project.patternPieces.map((piece) => ({
-      pieceId: piece.id,
-      mesh: generatePatternMesh(piece, 22),
-    }));
-
-    const chestR = (project.bodyProfile.chestGirth / (2 * Math.PI)) * 0.01;
-    const halfShoulder = (project.bodyProfile.shoulderWidth * 0.5) * 0.01;
-
-    const colliders: AvatarCollider[] = [
-      {
-        type: 'capsule',
-        name: 'torso_chest',
-        p0: [0, 1.06, 0],
-        p1: [0, 0.15, 0], // Anatomical torso from clavicles down to hips
-        radius: Math.max(0.13, chestR * 0.92),
-      },
-      {
-        type: 'capsule',
-        name: 'shoulder_bridge',
-        p0: [-halfShoulder, 1.025, 0],
-        p1: [halfShoulder, 1.025, 0],
-        radius: 0.065,
-      },
-      {
-        type: 'capsule',
-        name: 'neck',
-        p0: [0, 1.06, 0],
-        p1: [0, 1.25, 0],
-        radius: 0.062,
-      },
-      {
-        type: 'capsule',
-        name: 'arm_left',
-        p0: [-halfShoulder, 1.01, 0],
-        p1: [-halfShoulder - 0.08, 0.65, 0.02],
-        radius: 0.055,
-      },
-      {
-        type: 'capsule',
-        name: 'arm_right',
-        p0: [halfShoulder, 1.01, 0],
-        p1: [halfShoulder + 0.08, 0.65, 0.02],
-        radius: 0.055,
-      },
-    ];
-
-    const sim = createClothSimulation(
-      pieceMeshes,
-      project.sewingRelationships,
-      project.fabric,
-      colliders
-    );
-    simRef.current = sim;
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(sim.positions, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(sim.normals, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(sim.uvs, 2));
-    geo.setIndex(new THREE.BufferAttribute(sim.indices, 1));
-
-    const fabricMat = createCalibratedFabricMaterial(project.fabric, {
-      uvRepeat: 32,
-    });
-
-    if (garmentMeshRef.current) {
-      sceneRef.current.remove(garmentMeshRef.current);
-      garmentMeshRef.current.geometry.dispose();
-    }
-
-    const mesh = new THREE.Mesh(geo, fabricMat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    sceneRef.current.add(mesh);
-    garmentMeshRef.current = mesh;
-
-    for (let i = 0; i < 60; i++) {
-      sim.stepSimulation(0.016, 1.0);
-    }
-    geo.attributes.position.needsUpdate = true;
-    geo.attributes.normal.needsUpdate = true;
-  }, [project.patternPieces, project.fabric, project.bodyProfile]);
-
-  // Main Render Loop
-  useEffect(() => {
-    let animId: number;
-
-    const animate = () => {
-      animId = requestAnimationFrame(animate);
-
-      if (controlsRef.current) {
-        controlsRef.current.update();
-      }
-
-      if (rendererRef.current && sceneRef.current && cameraRef.current) {
-        rendererRef.current.render(sceneRef.current, cameraRef.current);
-      }
-    };
-
-    animId = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animId);
-  }, []);
+  }, [stageRef, project.bodyProfile, project.patternPieces, project.sewingRelationships, project.piecePlacements, project.patternSource, project.fabric, display]);
 
   const handleColorChange = (hex: string) => {
     garmentStore.setFabricColor(hex);
@@ -372,9 +217,23 @@ export function FashionShowroom() {
 
             {/* Interactive 3D Turntable */}
             <div className="relative rounded-2xl overflow-hidden bg-surface border border-line h-[520px]">
-              <div className="absolute top-3 left-3 z-10 bg-white/90 backdrop-blur-xs px-2.5 py-1 rounded-full text-xs font-mono text-ink-2 border border-line flex items-center gap-1.5">
-                <Compass className="w-3 h-3 text-brand animate-spin" />
-                <span>360° Interactive Turntable</span>
+              <DrapeStatusBadge status={drape} className="absolute bottom-3 left-3 z-10" />
+              <div className="absolute top-3 left-3 right-3 z-10 flex items-center justify-between gap-2">
+                <span className="bg-card/90 backdrop-blur-xs px-2.5 py-1 rounded-full text-xs text-ink-2 border border-line flex items-center gap-1.5">
+                  <Compass className="size-3 text-brand" aria-hidden />
+                  Drag to turn
+                </span>
+                <SegmentedControl
+                  label="Display on"
+                  size="sm"
+                  className="bg-card/95 shadow-xs"
+                  value={display}
+                  onChange={setDisplay}
+                  options={[
+                    { value: 'boutique', label: 'Mannequin' },
+                    { value: 'dress-form', label: 'Dress form' },
+                  ]}
+                />
               </div>
 
               <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />

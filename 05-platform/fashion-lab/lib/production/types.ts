@@ -65,11 +65,23 @@ export interface PatternEdge {
   notches: number[]; // Normalized positions (0.0 to 1.0) along edge for alignment marks
 }
 
+/** A review note pinned on the 2D pattern (piece-local mm when pinned to a piece, else table mm). */
+export interface PatternComment {
+  id: string;
+  pieceId?: string;
+  x: number;
+  y: number;
+  text: string;
+  createdAt: string;
+  resolved?: boolean;
+}
+
 export interface PatternPiece {
   id: string;
   name: string; // e.g. "Front Bodice", "Back Bodice", "Left Sleeve", "Collar Band"
-  pieceKey: 'front' | 'back' | 'sleeve_l' | 'sleeve_r' | 'collar' | 'cuff_l' | 'cuff_r' | 'pocket';
-  category: 'bodice' | 'sleeve' | 'collar' | 'pocket' | 'cuff' | 'waistband';
+  /** 'custom' = drawn by the designer; its role on the body is worked out from geometry and seams. */
+  pieceKey: 'front' | 'back' | 'sleeve_l' | 'sleeve_r' | 'collar' | 'cuff_l' | 'cuff_r' | 'pocket' | 'custom';
+  category: 'bodice' | 'sleeve' | 'collar' | 'pocket' | 'cuff' | 'waistband' | 'panel';
   boundary: PatternEdge[]; // Closed polygon boundary of raw cutline (or seam line)
   seamLine: Point2D[]; // Closed polygon of actual stitch line
   cutLine: Point2D[]; // Closed polygon with seam allowance applied
@@ -82,6 +94,10 @@ export interface PatternPiece {
   isMirrored: boolean;
   position2D: Point2D; // Placement on the 2D CAD canvas
   rotation2D: number;
+  /** Pieces in the same link group are kept in step: editing one updates the others. */
+  linkGroup?: string;
+  /** In a link group: this piece is the mirror image (left/right twin) rather than an identical copy. */
+  linkMirror?: boolean;
   // 3D Spatial Pre-Arrangement parameters around the digital avatar
   arrangement3D: {
     anchor: 'TORSO_FRONT' | 'TORSO_BACK' | 'ARM_L' | 'ARM_R' | 'COLLAR' | 'WAIST_FRONT' | 'WAIST_BACK';
@@ -225,6 +241,14 @@ export interface GarmentProject {
   bodyProfile: BodyMeasurementProfile;
   patternPieces: PatternPiece[];
   sewingRelationships: SewingRelationship[];
+  /** Arrangement of the pieces on the mannequin for the cloth simulation (absent = automatic). */
+  piecePlacements?: import('./cloth/placement').PlacementMap;
+  /** 'parametric' = drafted from measurements (default); 'custom' = edited or drawn by a designer. */
+  patternSource?: 'parametric' | 'custom';
+  /** Style options the parametric draft is made with (sliders, starter, components). */
+  draftOptions?: import('./drafting/tshirt').TShirtDraftOptions;
+  /** Review notes pinned on the pattern. */
+  patternComments?: PatternComment[];
   fabric: FabricMaterial;
   cuttingPlan: CuttingPlan;
   components: GarmentComponent[];

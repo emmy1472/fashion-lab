@@ -11,6 +11,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import type { PlacementMap } from './cloth/placement';
 import {
   GarmentProject,
   BodyMeasurementProfile,
@@ -189,8 +190,15 @@ export const garmentStore = {
       updatedAt: new Date().toISOString(),
     };
 
-    // Re-draft pattern pieces with new measurements
-    const drafted = draftTShirt(updatedProfile);
+    // A designer's custom pattern is kept as drawn: only the body changes (the drape re-fits it).
+    if (currentProject.patternSource === 'custom') {
+      currentProject = { ...currentProject, bodyProfile: updatedProfile, version: currentProject.version + 1, updatedAt: new Date().toISOString() };
+      notify();
+      triggerAutosave();
+      return;
+    }
+    // Re-draft pattern pieces with new measurements (keeping the chosen style)
+    const drafted = draftTShirt(updatedProfile, currentProject.draftOptions);
     const cutting = computeCuttingPlan(drafted.pieces);
 
     currentProject = {
@@ -206,12 +214,55 @@ export const garmentStore = {
     triggerAutosave();
   },
 
+  /** Saves a designer-edited (or drawn-from-scratch) pattern. Marks the pattern custom. */
+  setCustomPattern(pieces: PatternPiece[], sewingRelationships: SewingRelationship[]) {
+    const ids = new Set(pieces.map((p) => p.id));
+    const placements = currentProject.piecePlacements
+      ? Object.fromEntries(Object.entries(currentProject.piecePlacements).filter(([id]) => ids.has(id)))
+      : undefined;
+    currentProject = {
+      ...currentProject,
+      patternPieces: pieces,
+      sewingRelationships,
+      piecePlacements: placements,
+      patternSource: 'custom',
+      cuttingPlan: pieces.length ? computeCuttingPlan(pieces) : currentProject.cuttingPlan,
+      version: currentProject.version + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    notify();
+    triggerAutosave();
+  },
+
+  /** Discards custom edits: back to the pattern drafted from the measurements. */
+  resetToParametric(options?: TShirtDraftOptions) {
+    const opts = options ?? currentProject.draftOptions;
+    const drafted = draftTShirt(currentProject.bodyProfile, opts);
+    currentProject = {
+      ...currentProject,
+      draftOptions: opts,
+      patternPieces: drafted.pieces,
+      sewingRelationships: drafted.sewingRelationships,
+      piecePlacements: undefined,
+      patternSource: 'parametric',
+      cuttingPlan: computeCuttingPlan(drafted.pieces),
+      version: currentProject.version + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    notify();
+    triggerAutosave();
+  },
+
+  /** Re-drafts with new style options (sliders, starter). Replaces a custom pattern. */
   updatePatternDraftOptions(options: TShirtDraftOptions) {
     const drafted = draftTShirt(currentProject.bodyProfile, options);
     const cutting = computeCuttingPlan(drafted.pieces);
 
     currentProject = {
       ...currentProject,
+      draftOptions: options,
+      patternSource: 'parametric',
+      piecePlacements: undefined,
       patternPieces: drafted.pieces,
       sewingRelationships: drafted.sewingRelationships,
       cuttingPlan: cutting,
@@ -224,7 +275,7 @@ export const garmentStore = {
 
   gradeToSize(size: GarmentSize, options?: TShirtDraftOptions) {
     const profile = SIZE_PROFILES[size] || DEFAULT_MEASUREMENT_PROFILE;
-    const drafted = draftTShirt(profile, options);
+    const drafted = draftTShirt(profile, options ?? currentProject.draftOptions);
     const cutting = computeCuttingPlan(drafted.pieces);
 
     currentProject = {
@@ -264,6 +315,20 @@ export const garmentStore = {
       fabric: { ...currentProject.fabric, baseColor: hex },
       updatedAt: new Date().toISOString(),
     };
+    notify();
+    triggerAutosave();
+  },
+
+  /** Arrangement of the pattern pieces on the mannequin (undefined = automatic). */
+  /** Review notes pinned on the 2D pattern. */
+  setPatternComments(comments: import('./types').PatternComment[]) {
+    currentProject = { ...currentProject, patternComments: comments, updatedAt: new Date().toISOString() };
+    notify();
+    triggerAutosave();
+  },
+
+  setPiecePlacements(placements: PlacementMap | undefined) {
+    currentProject = { ...currentProject, piecePlacements: placements, updatedAt: new Date().toISOString() };
     notify();
     triggerAutosave();
   },
